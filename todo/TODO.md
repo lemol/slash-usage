@@ -2,7 +2,6 @@
 
 ## Milestone 1
 
-- [ ] [01 - Scaffold the package and its gates](./milestone-1/01-scaffold-the-package-and-its-gates.md)
 - [ ] [02 - Domain: accounts, windows, readings](./milestone-1/02-domain-accounts-windows-readings.md)
 - [ ] [03 - Shared cache with per-account lock and back-off](./milestone-1/03-shared-cache-with-per-account-lock-and-back-off.md)
 - [ ] [04 - Claude Code source](./milestone-1/04-claude-code-source.md)

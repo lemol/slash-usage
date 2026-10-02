@@ -1,0 +1,36 @@
+{
+  "name": "@lemol/slash-usage",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Subscription quota windows per account for coding agents, as a library and the `slash-usage` CLI",
+  "type": "module",
+  "exports": {
+    "./domain": "./src/domain/index.ts",
+    "./usage": "./src/usage/index.ts",
+    "./cli": "./src/cli/index.ts"
+  },
+  "bin": {
+    "slash-usage": "./src/cli/bin.ts"
+  },
+  "scripts": {
+    "check": "bun run lint && bun run typecheck && bun run test:unit",
+    "check:all": "bun run lint && bun run typecheck && bun run test",
+    "lint": "biome check .",
+    "fix": "biome check --write .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun run test:unit && bun run test:slow",
+    "test:unit": "bun test --path-ignore-patterns='**/*.slow.test.ts' --path-ignore-patterns='test/live/**'",
+    "test:slow": "bun test .slow.test.ts",
+    "test:boundaries": "bun test test/boundaries.test.ts",
+    "slash-usage": "bun ./src/cli/bin.ts"
+  },
+  "peerDependencies": {
+    "effect": "4.0.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.13",
+    "@types/bun": "^1.4.2",
+    "effect": "4.0.0",
+    "typescript": "^7.0.2"
+  }
+}

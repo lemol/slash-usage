@@ -1,6 +1,9 @@
 ---
 title: Scaffold the package and its gates
 tags: [build]
+group: Milestone 1
+completed_at: 2026-10-02T22:26:42Z
+outcome: completed
 ---
 
 Set up `@lemol/slash-usage` as one Bun + Effect 4 package ([spec §1](../../docs/specs/milestone-1.md#1-the-package)).
