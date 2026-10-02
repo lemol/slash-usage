@@ -12,7 +12,7 @@ logged in through both pi and its own harness is listed once.
 
 One Bun + Effect 4 package, `@lemol/slash-usage`, with subpath exports
 `./domain`, `./usage` and `./cli`. `effect` is an exact peer dependency at
-4.0.0-rc.108. Lint,
+4.0.0. Lint,
 typecheck and tests run with `bun run check`; suites that start real
 processes or take locks across processes are the slow tier, `bun run
 check:all`. `test/boundaries.test.ts` enforces the module graph.
@@ -36,7 +36,7 @@ The model in the architecture, plus two pure functions:
 - **Discovery:** the macOS Keychain item `Claude Code-credentials`, then
   `<configDir>/.credentials.json`; `configDir` is `~/.claude` or
   `CLAUDE_CONFIG_DIR`. Read `claudeAiOauth.{accessToken, expiresAt,
-  subscriptionType, rateLimitTier, scopes}`. Never the refresh token.
+subscriptionType, rateLimitTier, scopes}`. Never the refresh token.
 - **Identity:** `GET https://api.anthropic.com/api/oauth/profile`, cached
   with the account (identity rarely changes).
 - **Endpoint:** `GET https://api.anthropic.com/api/oauth/usage` with
@@ -56,7 +56,7 @@ The model in the architecture, plus two pure functions:
   its `tokens.account_id` is the identity.
 - **CLI:** `codex app-server` over stdio JSON-RPC: `initialize`, then
   `account/rateLimits/read`, giving `primary`/`secondary` `{usedPercent,
-  windowDurationMins, resetsAt}`, `planType` and `rateLimitsByLimitId`.
+windowDurationMins, resetsAt}`, `planType` and `rateLimitsByLimitId`.
   Startup takes seconds and an early call can come back empty, so an empty
   answer is retried once before falling through.
 - **Endpoint:** `GET https://chatgpt.com/backend-api/wham/usage` with the
@@ -96,7 +96,7 @@ As the architecture describes. Specifics:
   themselves:
   - `fromClaudeRateLimitEvent(event, account)`: Claude Code's stream-json
     `rate_limit_event`, `rate_limit_info.unifiedWindows.{five_hour,
-    seven_day}.{utilization 0–1, resetsAt}`.
+seven_day}.{utilization 0–1, resetsAt}`.
   - `fromClaudeStatusline(input)`: Claude Code's statusline stdin,
     `rate_limits.{five_hour, seven_day}.{used_percentage, resets_at}`.
 - `slash-usage observe --from claude-statusline` reads that stdin, records

@@ -2,11 +2,12 @@
 title: Scaffold the package and its gates
 tags: [build]
 ---
+
 Set up `@lemol/slash-usage` as one Bun + Effect 4 package ([spec §1](../../docs/specs/milestone-1.md#1-the-package)).
 
 ## What to build
 
-- `package.json` with subpath exports `./domain`, `./usage`, `./cli`, a `slash-usage` bin, and `effect` as an exact peer dependency at 4.0.0-rc.108.
+- `package.json` with subpath exports `./domain`, `./usage`, `./cli`, a `slash-usage` bin, and `effect` as an exact peer dependency at 4.0.0.
 - `tsconfig.json`, biome, and the scripts: `check` (lint, typecheck, unit tier) and `check:all` (adds the slow tier).
 - `src/<module>/` stubs for `domain`, `sources`, `cache`, `config`, `usage`, `cli`, each with a short README.
 - `test/boundaries.test.ts` enforcing the module graph in the architecture.
