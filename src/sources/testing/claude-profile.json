@@ -1,0 +1,4 @@
+{
+  "account": { "uuid": "account-placeholder", "email_address": "REDACTED@example.invalid" },
+  "organization": { "uuid": "organization-placeholder" }
+}
