@@ -33,7 +33,10 @@ describe("Codex app-server process execution (slow tier)", () => {
       )
 
       const wrapper = join(dir, "codex")
-      writeFileSync(wrapper, `#!/bin/sh\nexec "${process.execPath}" run "${serverScript}" "$@"\n`)
+      writeFileSync(
+        wrapper,
+        `#!/bin/sh\nif [ "$1" != "app-server" ]; then echo "expected app-server" >&2; exit 99; fi\nexec "${process.execPath}" run "${serverScript}" "$@"\n`,
+      )
       chmodSync(wrapper, 0o755)
 
       const program = readCodex({ home: dir, codexBinary: wrapper })
@@ -84,7 +87,7 @@ describe("Codex app-server process execution (slow tier)", () => {
       const wrapper = join(dir, "codex")
       writeFileSync(
         wrapper,
-        `#!/bin/sh\nexport CODEX_EMPTY_FIRST=1\nexec "${process.execPath}" run "${serverScript}" "$@"\n`,
+        `#!/bin/sh\nif [ "$1" != "app-server" ]; then echo "expected app-server" >&2; exit 99; fi\nexport CODEX_EMPTY_FIRST=1\nexec "${process.execPath}" run "${serverScript}" "$@"\n`,
       )
       chmodSync(wrapper, 0o755)
 

@@ -136,7 +136,53 @@ describe("Codex CLI path", () => {
       },
     ])
     expect(app.requests.map((r) => r.method)).toEqual(["initialize", "account/rateLimits/read"])
+    expect(app.commands).toHaveLength(1)
+    expect(app.commands[0]).toMatchObject({ command: "codex", args: ["app-server"] })
     expect(app.released.count).toBe(1)
+  })
+
+  test("passes CODEX_HOME to the app-server child when options.home is set", async () => {
+    const app = fakeAppServer({
+      rateLimitsResponses: [appServer],
+    })
+    const snapshot = await run(readCodexCli(account, source, { home: "/custom/codex" }), {
+      appServer: app,
+    })
+    expect(snapshot.via).toBe("cli")
+    expect(app.commands).toHaveLength(1)
+    expect(app.commands[0]).toMatchObject({
+      command: "codex",
+      args: ["app-server"],
+      options: { env: { CODEX_HOME: "/custom/codex" } },
+    })
+  })
+
+  test("reads rate limits from top-level rateLimits without rateLimitsByLimitId", async () => {
+    const app = fakeAppServer({
+      rateLimitsResponses: [
+        {
+          rateLimits: {
+            primary: { usedPercent: 15, windowDurationMins: 300, resetsAt: 1791000000 },
+            secondary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: 1791500000 },
+            planType: "plus",
+          },
+        },
+      ],
+    })
+    const snapshot = await run(readCodexCli(account, source), { appServer: app })
+    expect(snapshot.via).toBe("cli")
+    expect(snapshot.windows).toEqual([
+      {
+        span: "5h",
+        usedRatio: 0.15,
+        resetsAt: DateTime.fromEpochSeconds(1791000000),
+      },
+      {
+        span: "week",
+        usedRatio: 0.5,
+        resetsAt: DateTime.fromEpochSeconds(1791500000),
+      },
+    ])
   })
 
   test("retries once on an empty answer before succeeding", async () => {
@@ -272,6 +318,29 @@ describe("Codex Files fallback", () => {
       plan: "plus",
       sources: [{ _tag: "codex", home: "/home/fake/.codex" }],
     })
+    expect(DateTime.formatIso(snapshot.observedAt)).toBe("2026-10-03T03:30:00.000Z")
+    expect(snapshot.windows).toEqual([
+      {
+        span: "5h",
+        usedRatio: 0.25,
+        resetsAt: DateTime.fromEpochSeconds(1791005000),
+      },
+      {
+        span: "week",
+        usedRatio: 0.6,
+        resetsAt: DateTime.fromEpochSeconds(1791505000),
+      },
+    ])
+  })
+
+  test("reads an unwrapped token_count rollout line", async () => {
+    const files = fakeFiles({
+      "/home/fake/.codex/auth.json": raw,
+      "/home/fake/.codex/sessions/s1/rollout-1.jsonl":
+        '{"type":"token_count","timestamp":"2026-10-03T03:30:00.000Z","rate_limits":{"limit_id":"codex","plan_type":"plus","primary":{"used_percent":25,"window_minutes":300,"resets_at":1791005000},"secondary":{"used_percent":60,"window_minutes":10080,"resets_at":1791505000}}}',
+    })
+    const snapshot = await run(readCodexFiles(account, source), { files })
+    expect(snapshot.via).toBe("files")
     expect(DateTime.formatIso(snapshot.observedAt)).toBe("2026-10-03T03:30:00.000Z")
     expect(snapshot.windows).toEqual([
       {

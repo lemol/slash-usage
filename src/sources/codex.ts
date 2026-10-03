@@ -194,7 +194,7 @@ export const readCodexCli = Effect.fnUntraced(function* (
               return msg
             }
           } catch {
-            // ignore non-json line or non-matching notification
+            // ignore non-json line
           }
         }
       })
