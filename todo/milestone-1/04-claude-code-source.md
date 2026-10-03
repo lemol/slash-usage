@@ -2,9 +2,6 @@
 title: Claude Code source
 tags: [source, anthropic]
 depends_on: [2]
-group: Milestone 1
-completed_at: 2026-10-03T05:21:12Z
-outcome: completed
 ---
 Read Claude Pro/Max windows through Claude Code's stored login ([spec §3](../../docs/specs/milestone-1.md#claude-code)).
 
