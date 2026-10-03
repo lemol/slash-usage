@@ -36,3 +36,13 @@ export type Unknown = typeof Unknown.Type
 
 export const Reading = Schema.Union([Snapshot, Unknown]).pipe(Schema.toTaggedUnion("_tag"))
 export type Reading = typeof Reading.Type
+
+/**
+ * Why a fetch could not read an account. A `rate-limited` failure carries the
+ * response's `retry-after` when it had one.
+ */
+export class ReadError extends Schema.TaggedError<ReadError>()("ReadError", {
+  reason: UnknownReason,
+  detail: Schema.String,
+  retryAfter: Schema.optionalKey(Schema.Duration),
+}) {}

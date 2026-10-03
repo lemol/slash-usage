@@ -12,3 +12,6 @@ arrives as an argument.
   fraction to 0..1).
 - `Reading.ts`: `Snapshot`, `Unknown` and `Reading`. Use
   `Schema.toCodecJson(Reading)` to write one as JSON.
+  `ReadError{reason, detail, retryAfter?}` is how a fetch fails; the cache
+  turns it into a stale snapshot or an `Unknown`, and a `rate-limited` one
+  into a back-off.

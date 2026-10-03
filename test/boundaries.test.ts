@@ -16,8 +16,9 @@ const rules: Record<string, { modules: string[]; packages: string[] }> = {
 }
 
 // Fakes (`<module>/testing.ts`, `<module>/testing/`) and tests may use the test
-// runner; runtime code may not import either.
-const testingPackages = ["bun:test"]
+// runner and the Bun platform services (a real file system in a temporary
+// directory); runtime code may not import either.
+const testingPackages = ["bun:test", "@effect/platform-bun"]
 const isTestingFile = (path: string) => {
   const [, second] = path.split(sep)
   return second === "testing.ts" || second === "testing"
@@ -135,6 +136,15 @@ describe("module boundaries", () => {
       expect(violations(at("sources", "codex.ts"), 'import { test } from "bun:test"')).toHaveLength(
         1,
       )
+      expect(
+        violations(
+          at("cache", "Cache.test.ts"),
+          'import { BunServices } from "@effect/platform-bun"',
+        ),
+      ).toEqual([])
+      expect(
+        violations(at("cache", "Cache.ts"), 'import { BunServices } from "@effect/platform-bun"'),
+      ).toHaveLength(1)
       expect(
         violations(at("sources", "codex.ts"), 'import { fixture } from "./testing/codex.ts"'),
       ).toEqual([
