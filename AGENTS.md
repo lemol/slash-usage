@@ -12,6 +12,15 @@ module.
 - [docs/specs/](docs/specs/) holds one spec per milestone. A spec refines the
   architecture and must not contradict it.
 
+## Tasks
+
+Work is tracked in the todo.md list under [todo/](todo/TODO.md), one file per
+task. Manage it with the `todo` CLI, not by hand: `todo next` picks the ready
+task, `todo show <id>` reads it, `todo comment <id> -` records progress or a
+decision, and `todo done <id>` completes it. Run `todo --help` and
+`todo <command> --help` to learn the rest. If `todo` is not on your path, stop
+and ask the user how to run it; do not edit the list's files directly.
+
 ## Rules
 
 - **`domain` is pure.** It imports only `effect`. Time arrives as an argument.
