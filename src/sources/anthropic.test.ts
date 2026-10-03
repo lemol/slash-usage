@@ -186,4 +186,24 @@ describe("Anthropic endpoints", () => {
       },
     ])
   })
+
+  test("ignores seven_day_breakdown telemetry when parsing windows", async () => {
+    const snapshot = await run(read, [
+      {
+        body: {
+          five_hour: { utilization: 36, resets_at: "2026-10-03T08:30:00Z" },
+          seven_day: { utilization: 89, resets_at: "2026-10-04T12:00:00Z" },
+          seven_day_breakdown: {
+            as_of: "2026-10-03T05:52:38Z",
+            window_started_at: "2026-09-27T12:00:00Z",
+            rows: [{ key: "claude_code", percent: 97 }],
+          },
+        },
+      },
+    ]).result
+    expect(snapshot.windows).toEqual([
+      { span: "5h", usedRatio: 0.36, resetsAt: DateTime.makeUnsafe("2026-10-03T08:30:00Z") },
+      { span: "week", usedRatio: 0.89, resetsAt: DateTime.makeUnsafe("2026-10-04T12:00:00Z") },
+    ])
+  })
 })

@@ -17,6 +17,7 @@ import changed from "./testing/claude-changed.json"
 import stored from "./testing/claude-credentials.json"
 import enterprise from "./testing/claude-enterprise.json"
 import max from "./testing/claude-max.json"
+import pro from "./testing/claude-pro.json"
 import profile from "./testing/claude-profile.json"
 import { type FakeResponse, fakeFiles, fakeHttp, fakeKeychain, fakeSecurity } from "./testing.ts"
 
@@ -173,6 +174,39 @@ describe("Claude Code source", () => {
       { span: "week", usedRatio: 0.62, resetsAt: DateTime.makeUnsafe("2026-10-09T04:00:00Z") },
       { span: "week", scope: "opus", usedRatio: 0 },
       { span: "week", scope: "oauth_apps", usedRatio: 0.125 },
+    ])
+    expect(JSON.stringify(snapshot)).not.toContain("REDACTED-access-token")
+    expect(JSON.stringify(snapshot)).not.toContain("REDACTED@example.invalid")
+  })
+
+  test("reads a Pro account from recorded live fixture with active windows and ignored breakdown", async () => {
+    const proCreds = JSON.stringify({
+      claudeAiOauth: {
+        ...stored.claudeAiOauth,
+        subscriptionType: "pro",
+        rateLimitTier: "default_claude_ai",
+      },
+    })
+    const snapshot = await run(readClaudeCode(), {
+      keychain: fakeKeychain(proCreds),
+      responses: [{ body: profile }, { body: pro }],
+    })
+    expect(snapshot.account).toEqual({
+      id: "anthropic:organization-placeholder",
+      plan: "pro",
+      sources: [{ _tag: "claude-code", configDir: "/home/fake/.claude" }],
+    })
+    expect(snapshot.windows).toEqual([
+      {
+        span: "5h",
+        usedRatio: 0.36,
+        resetsAt: DateTime.makeUnsafe("2026-10-03T08:30:00.000000+00:00"),
+      },
+      {
+        span: "week",
+        usedRatio: 0.89,
+        resetsAt: DateTime.makeUnsafe("2026-10-04T12:00:00.000000+00:00"),
+      },
     ])
     expect(JSON.stringify(snapshot)).not.toContain("REDACTED-access-token")
     expect(JSON.stringify(snapshot)).not.toContain("REDACTED@example.invalid")

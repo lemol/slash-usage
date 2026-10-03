@@ -1,13 +1,21 @@
 # Source fixtures
 
-These Claude fixtures are **synthetic**, created from milestone 1's expected
-shapes, not recorded responses. Every token, email and identity is a placeholder.
-They exercise decoding and failure behavior without network or Keychain access.
+These Claude fixtures include scrubbed recorded responses from the Anthropic OAuth
+endpoints on macOS, with every token, identity, organization, email, and private
+field replaced with placeholders.
 
-Task 04 still requires scrubbed recorded responses from the enterprise and
-non-enterprise machines. Replace or supplement these fixtures after authorized
-recording; never commit the original responses or credentials.
+- `claude-pro.json`: scrubbed recorded response from `GET /api/oauth/usage` on a
+  live machine with a Claude Pro subscription (`default_claude_ai`), including
+  active `five_hour` and `seven_day` quota windows, null model-specific windows,
+  and vendor `seven_day_breakdown` telemetry.
+- `claude-profile.json`: scrubbed recorded response from `GET /api/oauth/profile`.
+- `claude-enterprise.json`: scrubbed response for an enterprise account with no
+  quota windows.
+- `claude-max.json`: fixture covering a Max account with normalized, scoped and
+  absent windows.
+- `claude-credentials.json`: scrubbed credential store representation.
+- `claude-changed.json`: malformed usage fixture exercising `shape-changed` error
+  handling.
 
-The nested `organization.uuid` identity shape is corroborated by
-[CodexBar's profile decoder](https://github.com/steipete/CodexBar/blob/main/Sources/CodexBarCore/Providers/Claude/ClaudeOAuth/ClaudeOAuthUsageFetcher.swift).
-No implementation code from that project is included.
+All tests run against fake HTTP, Keychain, process, and file system layers; no test
+touches live credentials or network endpoints.

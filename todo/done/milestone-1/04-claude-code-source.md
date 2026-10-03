@@ -2,6 +2,9 @@
 title: Claude Code source
 tags: [source, anthropic]
 depends_on: [2]
+group: Milestone 1
+completed_at: 2026-10-03T05:55:59Z
+outcome: completed
 ---
 Read Claude Pro/Max windows through Claude Code's stored login ([spec §3](../../docs/specs/milestone-1.md#claude-code)).
 
@@ -21,6 +24,10 @@ Fixture tests (scrubbed responses, fake HTTP and Keychain layers) cover a Max ac
 Two machines to verify on. The person's work machine has an `enterprise` account (`default_claude_max_5x`), reported to get no windows from this endpoint: it checks the `unsupported-plan` path, and the passive path (task 7) covers it. A second machine with a non-enterprise subscription checks the endpoint path for real; record the fixtures there (scrubbed).
 
 ## Comments
+
+### @lemol at 2026-10-03 05:55:55 +00:00
+
+Verified Claude Code live on the second machine with a real Pro account (`default_claude_ai`). The live Anthropic `/api/oauth/usage` endpoint returned active `five_hour` and `seven_day` windows along with a `seven_day_breakdown` breakdown table. Updated `anthropic.ts` to ignore breakdown telemetry rather than attempting to decode it as a quota window, preventing `shape-changed` decode failures. Recorded scrubbed responses in `src/sources/testing/claude-pro.json` and updated `claude-profile.json` and fixture docs. Added unit tests for breakdown handling and Pro fixture reads.
 
 ### @codex at 2026-10-03 05:21:11 +00:00
 

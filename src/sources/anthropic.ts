@@ -206,6 +206,7 @@ export class Anthropic extends Context.Service<
         const windows: Window[] = []
         for (const [key, value] of Object.entries(body)) {
           if (key !== "five_hour" && key !== "seven_day" && !key.startsWith("seven_day_")) continue
+          if (key === "seven_day_breakdown" || key.endsWith("_breakdown")) continue
           if (value === null) continue
           const window = yield* Schema.decodeUnknownEffect(UsageWindow)(value).pipe(
             Effect.mapError((error) => shapeError("Claude usage window", error)),
