@@ -85,6 +85,23 @@ describe("fromClaudeRateLimitEvent", () => {
       }),
     ))
 
+  test("a negative epoch reset is shape-changed", () =>
+    run(
+      Effect.gen(function* () {
+        const result = yield* Effect.result(
+          fromClaudeRateLimitEvent(
+            {
+              rate_limit_info: {
+                unifiedWindows: { five_hour: { utilization: 0.5, resetsAt: -100 } },
+              },
+            },
+            account,
+          ),
+        )
+        expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
+      }),
+    ))
+
   test("an event without windows is shape-changed, without values", () =>
     run(
       Effect.gen(function* () {
@@ -127,6 +144,19 @@ describe("fromClaudeStatusline", () => {
       Effect.gen(function* () {
         const snapshot = yield* fromClaudeStatusline(JSON.stringify(statusline), account)
         expect(snapshot.windows).toHaveLength(2)
+      }),
+    ))
+
+  test("a negative epoch reset is shape-changed", () =>
+    run(
+      Effect.gen(function* () {
+        const result = yield* Effect.result(
+          fromClaudeStatusline(
+            { rate_limits: { five_hour: { used_percentage: 50, resets_at: -100 } } },
+            account,
+          ),
+        )
+        expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
       }),
     ))
 

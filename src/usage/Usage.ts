@@ -5,6 +5,7 @@ import { type ConfigError, loadConfig, type ResolvedConfig } from "../config/ind
 import {
   type Account,
   mergeAccounts,
+  providerOf,
   ReadError,
   type Reading,
   type Sighting,
@@ -61,7 +62,10 @@ const withAmbient = <A, E, R>(
 /** Where `Usage` gets accounts and reads: the live source wiring, or fakes in `testing.ts`. */
 export interface UsageDeps {
   readonly discoverAccounts: (config: ResolvedConfig) => Effect.Effect<ReadonlyArray<Account>>
-  readonly readAccount: (account: Account) => Effect.Effect<Snapshot, ReadError>
+  readonly readAccount: (
+    account: Account,
+    config: ResolvedConfig,
+  ) => Effect.Effect<Snapshot, ReadError>
   readonly loadResolved: Effect.Effect<ResolvedConfig, ConfigError>
 }
 
@@ -125,14 +129,14 @@ export const makeUsage = (deps: UsageDeps, cache: Cache["Service"]) =>
         const discovered = yield* deps.discoverAccounts(config)
         const accounts = applyConfig(discovered, config)
         return yield* Effect.forEach(accounts, (account) =>
-          cache.read(nameAccount(account, config), deps.readAccount(account), options),
+          cache.read(nameAccount(account, config), deps.readAccount(account, config), options),
         )
       }),
     snapshot: (account, options) =>
       Effect.gen(function* () {
         const config = yield* deps.loadResolved
         const named = nameAccount(account, config)
-        return yield* cache.read(named, deps.readAccount(named), options)
+        return yield* cache.read(named, deps.readAccount(named, config), options)
       }),
     observe: (snapshot) => cache.record(snapshot),
   })
@@ -181,7 +185,9 @@ const locateAll = (config: ResolvedConfig): Effect.Effect<Located[], never, Live
       )
     for (const configDir of [undefined, ...config.extraClaudeCode]) {
       yield* keep(
-        discoverClaudeCode(configDir === undefined ? undefined : { configDir }).pipe(
+        discoverClaudeCode(
+          configDir === undefined ? undefined : { configDir, skipKeychain: true },
+        ).pipe(
           Effect.map(({ source, credential }) => ({ _tag: "claude", source, credential }) as const),
         ),
       )
@@ -299,6 +305,7 @@ const resolveAll = (
  */
 const readLive = (
   account: Account,
+  config: ResolvedConfig,
   providers: Providers,
 ): Effect.Effect<Snapshot, ReadError, LiveEnv> =>
   Effect.gen(function* () {
@@ -308,8 +315,12 @@ const readLive = (
       switch (source._tag) {
         case "claude-code":
           attempts.push(
-            Effect.flatMap(discoverClaudeCode({ configDir: source.configDir }), ({ credential }) =>
-              anthropic.read(account, credential),
+            Effect.flatMap(
+              discoverClaudeCode({
+                configDir: source.configDir,
+                skipKeychain: config.extraClaudeCode.includes(source.configDir),
+              }),
+              ({ credential }) => anthropic.read(account, credential),
             ),
           )
           break
@@ -326,12 +337,16 @@ const readLive = (
           attempts.push(
             Effect.gen(function* () {
               const discovery = yield* discoverPi({ agentDir: source.agentDir })
+              // A pi store can hold both providers' logins, but this account
+              // is one provider's quota: the other provider's login must never
+              // read as this account.
+              const provider = providerOf(account.id)
               const ways: Array<Effect.Effect<Snapshot, ReadError, LiveEnv>> = []
-              if (discovery.anthropic !== undefined) {
+              if (provider === "anthropic" && discovery.anthropic !== undefined) {
                 const credential = discovery.anthropic
                 ways.push(anthropic.read(account, credential))
               }
-              if (discovery.openai !== undefined) {
+              if (provider === "openai" && discovery.openai !== undefined) {
                 const credential = discovery.openai
                 ways.push(openai.read(account, credential))
               }
@@ -377,7 +392,7 @@ const liveDeps = (
       }),
       ambient,
     ),
-  readAccount: (account) => withAmbient(readLive(account, providers), ambient),
+  readAccount: (account, config) => withAmbient(readLive(account, config, providers), ambient),
   loadResolved: withAmbient(
     configPath === undefined ? loadConfig() : loadConfig({ path: configPath }),
     ambient,

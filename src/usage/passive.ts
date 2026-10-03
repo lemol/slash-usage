@@ -3,7 +3,11 @@ import { type Account, ReadError, type Snapshot, usedRatio, type Window } from "
 
 // A reset time is epoch seconds on the wire (as recorded live) but ISO
 // strings are accepted too, so one vendor change does not break observation.
-const Instant = Schema.Union([Schema.Finite, Schema.DateTimeUtcFromString])
+// Epochs before 1970 are rejected: no legitimate reset predates the epoch.
+const Instant = Schema.Union([
+  Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  Schema.DateTimeUtcFromString,
+])
 
 const toInstant = (value: typeof Instant.Type): DateTime.Utc =>
   typeof value === "number" ? DateTime.fromEpochSeconds(value) : value

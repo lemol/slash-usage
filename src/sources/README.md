@@ -11,12 +11,14 @@ token.
 Claude Code discovery, Anthropic provider, Codex source, OpenAI provider
 and pi source are implemented (tasks 04–06).
 
-`discoverClaudeCode({ configDir? })` returns a source and a redacted credential.
+`discoverClaudeCode({ configDir?, skipKeychain? })` returns a source and a redacted credential.
 It reads the `Claude Code-credentials` Keychain item first, falling back to
 `<configDir>/.credentials.json` when the item is unavailable or has no decodable
 Claude login. An expired but decodable login is reported as expired; it is not
 silently replaced with a potentially different account. The directory defaults
-to `CLAUDE_CONFIG_DIR`, then `$HOME/.claude`.
+to `CLAUDE_CONFIG_DIR`, then `$HOME/.claude`. With `skipKeychain` the Keychain
+is never consulted and only the directory file is read (extra directories;
+the Keychain holds the default login only).
 
 `Keychain.layer` needs Effect's `ChildProcessSpawner`; discovery needs
 `FileSystem`, `Path` and `Keychain`. Platform services belong at the composition

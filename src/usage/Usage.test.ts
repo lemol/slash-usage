@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { BunServices } from "@effect/platform-bun"
 import { ConfigProvider, DateTime, Duration, Effect, FileSystem, Layer, Path } from "effect"
+import { HttpClient, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { Cache, type ReadOptions } from "../cache/index.ts"
 import { fakeProcesses } from "../cache/testing.ts"
@@ -15,10 +16,12 @@ import {
 import { Anthropic } from "../sources/anthropic.ts"
 import { OpenAI } from "../sources/openai.ts"
 import stored from "../sources/testing/claude-credentials.json"
+import enterprise from "../sources/testing/claude-enterprise.json"
 import max from "../sources/testing/claude-max.json"
 import profile from "../sources/testing/claude-profile.json"
 import weeklyOnly from "../sources/testing/codex-app-server-weekly-only.json"
 import codexCredentials from "../sources/testing/codex-credentials.json"
+import openaiUsage from "../sources/testing/openai-usage.json"
 import piAuth from "../sources/testing/pi-auth.json"
 import { fakeAppServer, fakeHttp, fakeKeychain } from "../sources/testing.ts"
 import { fromClaudeStatusline } from "./passive.ts"
@@ -196,6 +199,36 @@ describe("read path", () => {
         })(),
       },
     ))
+
+  test("a stale cache with a succeeding fetch returns the fresh snapshot", () =>
+    run(
+      Effect.gen(function* () {
+        yield* snapshot(claudeAccount)
+        yield* TestClock.adjust("10 minutes")
+        const reading = yield* snapshot(claudeAccount)
+        expect(reading).toMatchObject({ _tag: "Snapshot", stale: false })
+        expect(used(reading)).toBe(0.7)
+        expect(reading._tag === "Snapshot" && DateTime.formatIso(reading.observedAt)).toBe(
+          "2026-10-03T04:10:00.000Z",
+        )
+      }),
+      {
+        accounts: [claudeAccount],
+        read: (() => {
+          let calls = 0
+          return () => {
+            calls++
+            return Effect.succeed(
+              snapshotAt(
+                claudeAccount,
+                DateTime.makeUnsafe(calls === 1 ? start : "2026-10-03T04:10:00Z"),
+                calls === 1 ? 0.3 : 0.7,
+              ),
+            )
+          }
+        })(),
+      },
+    ))
 })
 
 describe("observe", () => {
@@ -274,6 +307,225 @@ describe("config", () => {
 })
 
 describe("live wiring", () => {
+  /** A live `Usage` over a temp HOME with the given files, Keychain and HTTP. */
+  const live = (options: {
+    readonly files?: (home: string) => Record<string, string>
+    readonly keychain?: string
+    readonly anthropic: Layer.Layer<HttpClient.HttpClient>
+    readonly openai: Layer.Layer<HttpClient.HttpClient>
+    readonly config?: (home: string) => unknown
+  }) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const home = yield* fs.makeTempDirectoryScoped()
+      const cache = yield* fs.makeTempDirectoryScoped()
+      for (const [rel, raw] of Object.entries(options.files?.(home) ?? {})) {
+        const full = `${home}/${rel}`
+        yield* fs.makeDirectory(full.slice(0, full.lastIndexOf("/")), { recursive: true })
+        yield* fs.writeFileString(full, raw)
+      }
+      let configPath: string | undefined
+      if (options.config !== undefined) {
+        configPath = `${home}/slash-usage.json`
+        yield* fs.writeFileString(configPath, JSON.stringify(options.config(home)))
+      }
+      const provider = ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))
+      const usage = Usage.layer(configPath === undefined ? undefined : { configPath }).pipe(
+        Layer.provide(Cache.layer({ directory: cache })),
+        Layer.provide(Anthropic.layer.pipe(Layer.provide(options.anthropic))),
+        Layer.provide(OpenAI.layer.pipe(Layer.provide(options.openai))),
+        Layer.provide(fakeKeychain(options.keychain).layer),
+        Layer.provide(fakeProcesses(100)),
+        Layer.provide(Path.layer),
+        Layer.provide(provider),
+        Layer.provide(BunServices.layer),
+      )
+      return { home, usage, provider }
+    })
+
+  const snapshotLive = (account: Account) =>
+    Effect.flatMap(Usage, (service) => service.snapshot(account))
+
+  const allLive = () => Effect.flatMap(Usage, (service) => service.all({ refresh: true }))
+
+  describe("pi provider isolation", () => {
+    test("an anthropic account never reads a pi dir holding only an openai login", () =>
+      Effect.gen(function* () {
+        const anthropic = fakeHttp([])
+        const openai = fakeHttp([{ body: openaiUsage }])
+        const { home, usage, provider } = yield* live({
+          files: () => ({
+            "pi-openai/auth.json": JSON.stringify({ "openai-codex": piAuth["openai-codex"] }),
+          }),
+          anthropic: anthropic.layer,
+          openai: openai.layer,
+        })
+        const account: Account = {
+          id: makeAccountId("anthropic", "org-1"),
+          sources: [{ _tag: "pi", agentDir: `${home}/pi-openai` }],
+        }
+        const reading = yield* snapshotLive(account).pipe(
+          Effect.provide(usage),
+          Effect.provide(provider),
+        )
+        expect(reading).toEqual({
+          _tag: "Unknown",
+          account,
+          reason: "no-credential",
+          detail: "Pi store has no supported subscription login",
+        })
+        expect(anthropic.requests).toHaveLength(0)
+        expect(openai.requests).toHaveLength(0)
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("an openai account never reads a pi dir holding only an anthropic login", () =>
+      Effect.gen(function* () {
+        const anthropic = fakeHttp([{ body: max }])
+        const openai = fakeHttp([])
+        const { home, usage, provider } = yield* live({
+          files: () => ({
+            "pi-anthropic/auth.json": JSON.stringify({ anthropic: piAuth.anthropic }),
+          }),
+          anthropic: anthropic.layer,
+          openai: openai.layer,
+        })
+        const account: Account = {
+          id: makeAccountId("openai", "acct-9"),
+          sources: [{ _tag: "pi", agentDir: `${home}/pi-anthropic` }],
+        }
+        const reading = yield* snapshotLive(account).pipe(
+          Effect.provide(usage),
+          Effect.provide(provider),
+        )
+        expect(reading).toEqual({
+          _tag: "Unknown",
+          account,
+          reason: "no-credential",
+          detail: "Pi store has no supported subscription login",
+        })
+        expect(anthropic.requests).toHaveLength(0)
+        expect(openai.requests).toHaveLength(0)
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("with both logins, an anthropic enterprise failure never falls through to openai", () =>
+      Effect.gen(function* () {
+        const anthropic = fakeHttp([{ body: enterprise }])
+        const openai = fakeHttp([{ body: openaiUsage }])
+        const { home, usage, provider } = yield* live({
+          files: () => ({ "pi-both/auth.json": JSON.stringify(piAuth) }),
+          anthropic: anthropic.layer,
+          openai: openai.layer,
+        })
+        const account: Account = {
+          id: makeAccountId("anthropic", "org-1"),
+          sources: [{ _tag: "pi", agentDir: `${home}/pi-both` }],
+        }
+        const reading = yield* snapshotLive(account).pipe(
+          Effect.provide(usage),
+          Effect.provide(provider),
+        )
+        expect(reading).toEqual({
+          _tag: "Unknown",
+          account,
+          reason: "unsupported-plan",
+          detail: "Claude usage reported no quota windows",
+        })
+        expect(anthropic.requests).toHaveLength(1)
+        expect(openai.requests).toHaveLength(0)
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+  })
+
+  describe("extra claude-code directories", () => {
+    test("an expired Keychain plus a valid extra file surfaces the extra account", () =>
+      Effect.gen(function* () {
+        const http = fakeHttp([{ body: { organization: { uuid: "org-extra" } } }, { body: max }])
+        const { home, usage, provider } = yield* live({
+          files: () => ({
+            "extra-claude/.credentials.json": JSON.stringify(stored),
+          }),
+          keychain: JSON.stringify({
+            claudeAiOauth: { ...stored.claudeAiOauth, expiresAt: 0 },
+          }),
+          anthropic: http.layer,
+          openai: fakeHttp([]).layer,
+          config: (dir) => ({
+            sources: { "claude-code": [{ configDir: `${dir}/extra-claude` }] },
+          }),
+        })
+        const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
+        expect(readings).toHaveLength(1)
+        const [reading] = readings
+        expect(reading).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
+        if (reading?._tag !== "Snapshot") return
+        expect(reading.account.id).toBe("anthropic:org-extra")
+        expect(reading.account.sources).toEqual([
+          { _tag: "claude-code", configDir: `${home}/extra-claude` },
+        ])
+        expect(reading.windows).toHaveLength(4)
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("a valid Keychain plus a valid extra file surfaces two accounts", () =>
+      Effect.gen(function* () {
+        // Identity comes from the profile endpoint, so dispatch by bearer
+        // token: the Keychain token is org-default, the extra file token is
+        // org-extra. A Keychain-first extra discovery would merge both
+        // sources into org-default instead.
+        const http = Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(
+                  JSON.stringify(
+                    request.url.endsWith("/oauth/profile")
+                      ? {
+                          organization: {
+                            uuid:
+                              request.headers.authorization === "Bearer REDACTED-access-token"
+                                ? "org-default"
+                                : "org-extra",
+                          },
+                        }
+                      : max,
+                  ),
+                  { status: 200 },
+                ),
+              ),
+            ),
+          ),
+        )
+        const { home, usage, provider } = yield* live({
+          files: () => ({
+            "extra-claude/.credentials.json": JSON.stringify({
+              claudeAiOauth: { ...stored.claudeAiOauth, accessToken: "REDACTED-extra-token" },
+            }),
+          }),
+          keychain: JSON.stringify(stored),
+          anthropic: http,
+          openai: fakeHttp([]).layer,
+          config: (dir) => ({
+            sources: { "claude-code": [{ configDir: `${dir}/extra-claude` }] },
+          }),
+        })
+        const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
+        expect(readings).toHaveLength(2)
+        const [first, second] = readings
+        expect(first).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
+        expect(second).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
+        if (first?._tag !== "Snapshot" || second?._tag !== "Snapshot") return
+        expect(first.account).toEqual({
+          id: "anthropic:org-default",
+          plan: "max_5x",
+          sources: [{ _tag: "claude-code", configDir: `${home}/.claude` }],
+        })
+        expect(second.account).toEqual({
+          id: "anthropic:org-extra",
+          plan: "max_5x",
+          sources: [{ _tag: "claude-code", configDir: `${home}/extra-claude` }],
+        })
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+  })
   test("a pi openai-codex login and Codex CLI on one account read as one row", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

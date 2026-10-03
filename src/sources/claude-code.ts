@@ -63,13 +63,19 @@ const decodeStore = Effect.fnUntraced(function* (raw: string) {
 
 export interface ClaudeCodeOptions {
   readonly configDir?: string
+  /**
+   * Extra directories read their own credential file. The Keychain holds the
+   * default login only: consulting it for an extra directory would attribute
+   * the default account's quota to the extra source.
+   */
+  readonly skipKeychain?: boolean
 }
 export interface ClaudeLogin {
   readonly source: Extract<Source, { readonly _tag: "claude-code" }>
   readonly credential: AnthropicCredential
 }
 
-/** Keychain first, then the selected directory. Never writes either store. */
+/** Keychain first, then the selected directory — or only the directory with `skipKeychain`. Never writes either store. */
 export const discoverClaudeCode = Effect.fnUntraced(function* (options?: ClaudeCodeOptions) {
   const path = yield* Path.Path
   const configError = () =>
@@ -88,23 +94,40 @@ export const discoverClaudeCode = Effect.fnUntraced(function* (options?: ClaudeC
     : path.join(yield* Config.NonEmptyString("HOME").pipe(Effect.mapError(configError)), ".claude")
   const source = { _tag: "claude-code", configDir } as const
   const keychain = yield* Keychain
-  const first = yield* Effect.result(
-    keychain.read.pipe(
-      Effect.flatMap((raw) =>
-        Option.isSome(raw)
-          ? decodeStore(raw.value)
-          : Effect.fail(
-              new ReadError({ reason: "no-credential", detail: "Claude Keychain item is absent" }),
+  const skipped = new ReadError({
+    reason: "no-credential",
+    detail: "Claude Keychain holds the default login only",
+  })
+  const first =
+    options?.skipKeychain === true
+      ? ({ _tag: "Failure", failure: skipped } as const)
+      : yield* Effect.result(
+          keychain.read.pipe(
+            Effect.flatMap((raw) =>
+              Option.isSome(raw)
+                ? decodeStore(raw.value)
+                : Effect.fail(
+                    new ReadError({
+                      reason: "no-credential",
+                      detail: "Claude Keychain item is absent",
+                    }),
+                  ),
             ),
-      ),
-    ),
-  )
+          ),
+        )
   if (first._tag === "Success") return { source, credential: first.success } satisfies ClaudeLogin
 
   const fs = yield* FileSystem.FileSystem
   const raw = yield* fs.readFileString(path.join(configDir, ".credentials.json")).pipe(
     Effect.mapError((error) => {
-      if (error.reason._tag === "NotFound") return first.failure
+      if (error.reason._tag === "NotFound") {
+        return options?.skipKeychain === true
+          ? new ReadError({
+              reason: "no-credential",
+              detail: "Claude credential file is absent",
+            })
+          : first.failure
+      }
       return new ReadError({
         reason: "unreachable",
         detail: "Claude credential file could not be read",

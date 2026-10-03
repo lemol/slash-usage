@@ -119,6 +119,34 @@ describe("Claude Code discovery", () => {
     const result = await run(Effect.result(discoverClaudeCode()), { env: {} })
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
   })
+
+  test("skipKeychain reads the directory file without consulting the Keychain", async () => {
+    const extra = JSON.stringify({
+      claudeAiOauth: { ...stored.claudeAiOauth, accessToken: "REDACTED-extra-token" },
+    })
+    const keychain = fakeKeychain(raw)
+    const files = fakeFiles({ "/extra/.credentials.json": extra })
+    const login = await run(discoverClaudeCode({ configDir: "/extra", skipKeychain: true }), {
+      keychain,
+      files,
+    })
+    expect(login.source.configDir).toBe("/extra")
+    expect(Redacted.value(login.credential.accessToken)).toBe("REDACTED-extra-token")
+    expect(keychain.calls.count).toBe(0)
+  })
+
+  test("skipKeychain with an absent file reports the file, not the Keychain", async () => {
+    const keychain = fakeKeychain(raw)
+    const result = await run(
+      Effect.result(discoverClaudeCode({ configDir: "/extra", skipKeychain: true })),
+      { keychain, files: fakeFiles({}) },
+    )
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: { reason: "no-credential", detail: "Claude credential file is absent" },
+    })
+    expect(keychain.calls.count).toBe(0)
+  })
 })
 
 describe("Keychain adapter", () => {
