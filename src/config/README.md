@@ -6,4 +6,7 @@ documented environment overrides.
 
 Imports `domain` only.
 
-> Status: empty (milestone 1, task 07).
+- `Config.ts`: `ConfigFile` (accounts by `AccountId`, extra `sources` keyed by
+  source tag), `resolveConfig`, `loadConfig` (a missing file is an empty
+  config) and `ConfigError`. Default path `$XDG_CONFIG_HOME/slash-usage/config.json`,
+  else `~/.config/slash-usage/config.json`.

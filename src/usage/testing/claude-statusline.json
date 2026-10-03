@@ -1,0 +1,14 @@
+{
+  "hook_event_name": "Statusline",
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "/home/fake/.claude/projects/transcript.jsonl",
+  "cwd": "/home/fake/project",
+  "model": { "id": "claude-opus-4-6", "display_name": "Opus" },
+  "workspace": { "current_dir": "/home/fake/project", "project_dir": "/home/fake/project" },
+  "version": "2.1.281",
+  "output_style": { "name": "default" },
+  "rate_limits": {
+    "five_hour": { "used_percentage": 37.5, "resets_at": 1789529400 },
+    "seven_day": { "used_percentage": 62, "resets_at": 1789905600 }
+  }
+}
