@@ -1,0 +1,14 @@
+{
+  "rateLimitsByLimitId": {
+    "codex": {
+      "limitId": "codex",
+      "primary": {
+        "usedPercent": 40,
+        "windowDurationMins": 10080,
+        "resetsAt": 1791500000
+      },
+      "secondary": null,
+      "planType": "pro"
+    }
+  }
+}

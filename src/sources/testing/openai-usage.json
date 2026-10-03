@@ -1,0 +1,16 @@
+{
+  "account_id": "account-placeholder",
+  "plan_type": "plus",
+  "rate_limit": {
+    "primary_window": {
+      "used_percent": 12.5,
+      "limit_window_seconds": 18000,
+      "reset_at": 1791000000
+    },
+    "secondary_window": {
+      "used_percent": 45,
+      "limit_window_seconds": 604800,
+      "reset_at": 1791500000
+    }
+  }
+}

@@ -8,8 +8,8 @@ credential can use them. Recorded, scrubbed fixtures live in `testing/`.
 Imports `domain` only. Never writes a harness credential, never refreshes a
 token.
 
-Claude Code discovery and the Anthropic provider are implemented (task 04).
-Codex and pi remain for tasks 05–06.
+Claude Code discovery, Anthropic provider, Codex source and OpenAI provider
+are implemented (tasks 04–05). pi remains for task 06.
 
 `discoverClaudeCode({ configDir? })` returns a source and a redacted credential.
 It reads the `Claude Code-credentials` Keychain item first, falling back to
@@ -50,3 +50,27 @@ and scrubbed; Max, enterprise and changed-shape fixtures are synthetic (live
 recording of an enterprise account remains outstanding per milestone 1 / task
 07). Unit tests use fake HTTP, Keychain, process and file-system layers
 exclusively.
+
+`discoverCodex({ home?, codexBinary? })` returns a `codex` source and redacted
+`OpenAICredential`. It reads `<home>/auth.json` (defaults to `CODEX_HOME`, then
+`$HOME/.codex`). The access token is redacted and refresh tokens are discarded.
+The account ID resolves from `tokens.account_id` (or camelCase `tokens.accountId`).
+
+`OpenAI.layer` needs Effect's `HttpClient`. `resolve(credential, source)` constructs
+an `Account` with identity `openai:<accountId>`. `read(account, credential)` makes a
+`GET` request to `https://chatgpt.com/backend-api/wham/usage` with Bearer auth and
+`ChatGPT-Account-Id` header. Windows are classified by duration (`limit_window_seconds`),
+never by `primary` or `secondary` field position (e.g. Codex's primary is often weekly).
+HTTP 429 parses numeric or IMF-fixdate `Retry-After`.
+
+`readCodex(options?)` implements the fall-through order:
+1. **cli:** `codex app-server` JSON-RPC over stdio (`initialize` followed by
+   `account/rateLimits/read`), retrying an empty answer once.
+2. **endpoint:** `OpenAI.read` against the ChatGPT usage endpoint using the discovered token.
+3. **files:** Rollout session JSONL events (`<home>/sessions/**/rollout-*.jsonl`),
+   filtering `token_count` events with `rate_limits.limit_id: "codex"`. The newest event's
+   timestamp becomes `observedAt`.
+
+Codex fixtures in `testing/` cover CLI responses, rollout session JSONL events,
+and endpoint responses. Unit tests run purely in-memory using fake process, HTTP, and file-system
+layers. The real process-spawning app-server test is tagged `.slow.test.ts` and runs in the slow tier.

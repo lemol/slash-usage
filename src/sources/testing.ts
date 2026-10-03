@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Layer, Option, PlatformError, Sink, Stream } from "effect"
+import { Effect, FileSystem, Layer, Option, PlatformError, Queue, Sink, Stream } from "effect"
 import {
   HttpClient,
   HttpClientError,
@@ -77,6 +77,43 @@ export const fakeFiles = (files: Record<string, string>, unreadable = false) => 
           )
         return Effect.succeed(raw)
       }),
+    readDirectory: (dir, options) =>
+      Effect.suspend(() => {
+        if (unreadable) {
+          return Effect.fail(
+            PlatformError.systemError({
+              _tag: "PermissionDenied",
+              module: "FileSystem",
+              method: "readDirectory",
+            }),
+          )
+        }
+        const prefix = dir.endsWith("/") ? dir : `${dir}/`
+        const matching: string[] = []
+        for (const filePath of Object.keys(files)) {
+          if (filePath.startsWith(prefix)) {
+            const rel = filePath.slice(prefix.length)
+            if (options?.recursive) {
+              matching.push(rel)
+            } else {
+              const firstSegment = rel.split("/")[0]
+              if (firstSegment !== undefined && !matching.includes(firstSegment)) {
+                matching.push(firstSegment)
+              }
+            }
+          }
+        }
+        if (matching.length === 0 && !Object.keys(files).some((p) => p.startsWith(prefix))) {
+          return Effect.fail(
+            PlatformError.systemError({
+              _tag: "NotFound",
+              module: "FileSystem",
+              method: "readDirectory",
+            }),
+          )
+        }
+        return Effect.succeed(matching)
+      }),
   })
   return { reads, layer }
 }
@@ -110,6 +147,102 @@ export const fakeSecurity = (output: string, exit = 0) => {
   return {
     commands,
     released,
+    layer: Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, ChildProcessSpawner.make(spawn)),
+  }
+}
+
+export interface FakeAppServerOptions {
+  readonly rateLimitsResponses?: ReadonlyArray<unknown>
+  readonly exit?: number
+  readonly initializeError?: unknown
+  readonly spawnFailure?: boolean
+}
+
+export const fakeAppServer = (options: FakeAppServerOptions = {}) => {
+  const commands: ChildProcess.Command[] = []
+  const released = { count: 0 }
+  const requests: Array<Record<string, unknown>> = []
+  const spawn = Effect.fnUntraced(function* (command: ChildProcess.Command) {
+    commands.push(command)
+    if (options.spawnFailure) {
+      return yield* Effect.fail(
+        PlatformError.systemError({
+          _tag: "NotFound",
+          module: "ChildProcess",
+          method: "spawn",
+        }),
+      )
+    }
+
+    const stdoutQueue = yield* Queue.unbounded<Uint8Array>()
+    let rateLimitsIndex = 0
+    let lineBuffer = ""
+
+    // biome-ignore lint/suspicious/useIterableCallbackReturn: Effect Sink.forEach expects an effect-returning function
+    const stdinSink = Sink.forEach((chunk: Uint8Array) =>
+      Effect.gen(function* () {
+        lineBuffer += new TextDecoder().decode(chunk)
+        const lines = lineBuffer.split("\n")
+        lineBuffer = lines.pop() ?? ""
+        for (const line of lines) {
+          if (!line.trim()) continue
+          try {
+            const msg = JSON.parse(line) as { id?: number; method?: string }
+            requests.push(msg as Record<string, unknown>)
+            if (msg.method === "initialize") {
+              const reply = options.initializeError
+                ? { jsonrpc: "2.0", id: msg.id, error: options.initializeError }
+                : { jsonrpc: "2.0", id: msg.id, result: { userAgent: "codex/0.1.0" } }
+              yield* Queue.offer(
+                stdoutQueue,
+                new TextEncoder().encode(`${JSON.stringify(reply)}\n`),
+              )
+            } else if (msg.method === "account/rateLimits/read") {
+              const resp = options.rateLimitsResponses?.[rateLimitsIndex++]
+              const respObj = resp as Record<string, unknown> | undefined
+              const reply =
+                respObj && typeof respObj === "object" && "error" in respObj
+                  ? { jsonrpc: "2.0", id: msg.id, error: respObj.error }
+                  : respObj && typeof respObj === "object" && "result" in respObj
+                    ? { jsonrpc: "2.0", id: msg.id, result: respObj.result }
+                    : { jsonrpc: "2.0", id: msg.id, result: resp ?? {} }
+              yield* Queue.offer(
+                stdoutQueue,
+                new TextEncoder().encode(`${JSON.stringify(reply)}\n`),
+              )
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }),
+    )
+
+    const handle = ChildProcessSpawner.makeHandle({
+      pid: ChildProcessSpawner.ProcessId(200),
+      exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(options.exit ?? 0)),
+      isRunning: Effect.succeed(false),
+      kill: () => Effect.void,
+      stdin: stdinSink,
+      stdout: Stream.fromQueue(stdoutQueue),
+      stderr: Stream.empty,
+      all: Stream.fromQueue(stdoutQueue),
+      getInputFd: () => Sink.drain,
+      getOutputFd: () => Stream.empty,
+      unref: Effect.succeed(Effect.void),
+    })
+
+    return yield* Effect.acquireRelease(Effect.succeed(handle), () =>
+      Effect.sync(() => {
+        released.count++
+      }),
+    )
+  })
+
+  return {
+    commands,
+    released,
+    requests,
     layer: Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, ChildProcessSpawner.make(spawn)),
   }
 }
