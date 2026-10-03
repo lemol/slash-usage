@@ -11,7 +11,8 @@ import {
 } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
-import { discoverCodex, readCodex } from "./codex.ts"
+import type { Account } from "../domain/index.ts"
+import { discoverCodex, readCodex, readCodexCli, readCodexFiles } from "./codex.ts"
 import { OpenAI, OpenAICredential } from "./openai.ts"
 import appServer from "./testing/codex-app-server.json"
 import appServerWeeklyOnly from "./testing/codex-app-server-weekly-only.json"
@@ -22,6 +23,8 @@ import { type FakeResponse, fakeAppServer, fakeFiles, fakeHttp } from "./testing
 
 const raw = JSON.stringify(stored)
 const start = "2026-10-03T04:00:00Z"
+const source = { _tag: "codex", home: "/home/fake/.codex" } as const
+const account: Account = { id: "openai:account-placeholder", sources: [source] }
 
 const run = <A, E>(
   body: Effect.Effect<
@@ -165,6 +168,89 @@ describe("Codex CLI path", () => {
       },
     ])
   })
+
+  test("skips JSON-RPC notifications and matches responses by id", async () => {
+    const app = fakeAppServer({
+      notifications: [
+        { jsonrpc: "2.0", method: "remoteControl/status/changed", params: {} },
+        { jsonrpc: "2.0", method: "account/updated", params: {} },
+      ],
+      rateLimitsResponses: [appServer],
+    })
+    const snapshot = await run(readCodex(), { appServer: app })
+    expect(snapshot.via).toBe("cli")
+    expect(snapshot.windows).toHaveLength(2)
+  })
+
+  test("fails with unreachable when codex app-server initialize returns an error", async () => {
+    const app = fakeAppServer({
+      initializeError: { code: -32603, message: "Initialize failed" },
+    })
+    const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: { reason: "unreachable" },
+    })
+  })
+
+  test("fails with unreachable when account/rateLimits/read returns a JSON-RPC error", async () => {
+    const app = fakeAppServer({
+      rateLimitsResponses: [{ error: { code: -32000, message: "Rate limit read failure" } }],
+    })
+    const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: { reason: "unreachable" },
+    })
+  })
+
+  test.each([[{ windowDurationMins: 300 }], [{ windowDurationMins: 300, usedPercent: "50" }]])(
+    "rejects malformed CLI window with shape-changed when usedPercent is missing or wrong type",
+    async (primary) => {
+      const app = fakeAppServer({
+        rateLimitsResponses: [
+          {
+            rateLimitsByLimitId: {
+              codex: {
+                primary,
+              },
+            },
+          },
+        ],
+      })
+      const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
+      expect(result).toMatchObject({
+        _tag: "Failure",
+        failure: { reason: "shape-changed" },
+      })
+    },
+  )
+
+  test("does not fall back to non-codex limit_ids like premium", async () => {
+    const app = fakeAppServer({
+      rateLimitsResponses: [
+        {
+          rateLimitsByLimitId: {
+            premium: {
+              primary: { usedPercent: 10, windowDurationMins: 300 },
+            },
+          },
+        },
+        {
+          rateLimitsByLimitId: {
+            premium: {
+              primary: { usedPercent: 10, windowDurationMins: 300 },
+            },
+          },
+        },
+      ],
+    })
+    const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
+    expect(result._tag).toBe("Failure")
+    if (result._tag === "Failure") {
+      expect(result.failure.reason).toBe("shape-changed")
+    }
+  })
 })
 
 describe("Codex Files fallback", () => {
@@ -199,6 +285,21 @@ describe("Codex Files fallback", () => {
         resetsAt: DateTime.fromEpochSeconds(1791505000),
       },
     ])
+  })
+
+  test.each([
+    '{"type":"event_msg","timestamp":"2026-10-03T03:30:00.000Z","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"window_minutes":300}}}}',
+    '{"type":"event_msg","timestamp":"2026-10-03T03:30:00.000Z","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"window_minutes":300,"used_percent":"foo"}}}}',
+  ])("rejects malformed rollout window with shape-changed", async (line) => {
+    const files = fakeFiles({
+      "/home/fake/.codex/auth.json": raw,
+      "/home/fake/.codex/sessions/s1/rollout-1.jsonl": line,
+    })
+    const result = await run(Effect.result(readCodexFiles(account, source)), { files })
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: { reason: "shape-changed" },
+    })
   })
 })
 

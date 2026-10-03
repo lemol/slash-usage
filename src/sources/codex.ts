@@ -108,27 +108,23 @@ export const discoverCodex = Effect.fnUntraced(function* (options?: CodexOptions
   return { source, credential } satisfies CodexLogin
 })
 
-interface RateLimitWindow {
-  readonly usedPercent?: number
-  readonly windowDurationMins?: number
-  readonly resetsAt?: number | null
-}
+const CliWindowSchema = Schema.Struct({
+  usedPercent: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  windowDurationMins: Schema.Finite.check(Schema.isGreaterThan(0)),
+  resetsAt: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+})
 
-interface RateLimitsBucket {
-  readonly primary?: RateLimitWindow | null
-  readonly secondary?: RateLimitWindow | null
-  readonly planType?: string | null
-}
-
-interface RateLimitsResult {
-  readonly planType?: string | null
-  readonly rateLimits?: RateLimitsBucket | null
-  readonly rateLimitsByLimitId?: Record<string, RateLimitsBucket> | null
-}
+const CliBucketSchema = Schema.Struct({
+  limitId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  limitName: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  planType: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  primary: Schema.optionalKey(Schema.NullOr(CliWindowSchema)),
+  secondary: Schema.optionalKey(Schema.NullOr(CliWindowSchema)),
+})
 
 interface JsonRpcResponse {
   readonly id?: number
-  readonly result?: RateLimitsResult | null
+  readonly result?: unknown
   readonly error?: unknown
 }
 
@@ -170,28 +166,38 @@ export const readCodexCli = Effect.fnUntraced(function* (
     const writeMessage = (msg: unknown) =>
       Queue.offer(stdinQueue, encoder.encode(`${JSON.stringify(msg)}\n`))
 
-    const readMessage = Effect.gen(function* () {
-      while (true) {
-        const line = yield* Queue.take(stdoutQueue).pipe(
-          Effect.timeout("5 seconds"),
-          Effect.catchTag("TimeoutError", () =>
-            Effect.fail(
-              new ReadError({
-                reason: "unreachable",
-                detail: "codex app-server response timed out",
-              }),
+    const readMessage = (expectedId: number) =>
+      Effect.gen(function* () {
+        while (true) {
+          const line = yield* Queue.take(stdoutQueue).pipe(
+            Effect.timeout("5 seconds"),
+            Effect.catchTag("TimeoutError", () =>
+              Effect.fail(
+                new ReadError({
+                  reason: "unreachable",
+                  detail: "codex app-server response timed out",
+                }),
+              ),
             ),
-          ),
-        )
-        const trimmed = line.trim()
-        if (!trimmed) continue
-        try {
-          return JSON.parse(trimmed) as JsonRpcResponse
-        } catch {
-          // ignore non-json line
+          )
+          const trimmed = line.trim()
+          if (!trimmed) continue
+          try {
+            const msg = JSON.parse(trimmed) as JsonRpcResponse
+            if (msg.id === expectedId) {
+              if (msg.error != null) {
+                return yield* new ReadError({
+                  reason: "unreachable",
+                  detail: "codex app-server error response",
+                })
+              }
+              return msg
+            }
+          } catch {
+            // ignore non-json line or non-matching notification
+          }
         }
-      }
-    })
+      })
 
     yield* writeMessage({
       jsonrpc: "2.0",
@@ -199,27 +205,24 @@ export const readCodexCli = Effect.fnUntraced(function* (
       method: "initialize",
       params: { clientInfo: { name: "slash-usage", version: "0.1.0" } },
     })
-    const initReply = yield* readMessage
-    if (initReply.error) {
-      return yield* new ReadError({
-        reason: "unreachable",
-        detail: "codex app-server initialize failed",
-      })
-    }
+    yield* readMessage(1)
 
-    const extractRateLimits = (reply: JsonRpcResponse) => {
-      if (!reply?.result) return null
-      const res = reply.result
-      const byId = res.rateLimitsByLimitId
+    const extractRawTarget = (res: unknown) => {
+      if (!res || typeof res !== "object") return null
+      const resObj = res as Record<string, unknown>
+      const byId = resObj.rateLimitsByLimitId
       const target =
-        byId?.codex ??
-        (byId && typeof byId === "object" ? Object.values(byId)[0] : undefined) ??
-        res.rateLimits
-      if (!target) return null
-      const hasPrimary = target.primary != null && target.primary.windowDurationMins != null
-      const hasSecondary = target.secondary != null && target.secondary.windowDurationMins != null
-      if (!hasPrimary && !hasSecondary) return null
-      return { target, planType: target.planType ?? res.planType }
+        (byId && typeof byId === "object" ? (byId as Record<string, unknown>).codex : undefined) ??
+        resObj.rateLimits
+      if (!target || typeof target !== "object") return null
+      const targetObj = target as Record<string, unknown>
+      if (targetObj.primary == null && targetObj.secondary == null) return null
+      return {
+        target: targetObj,
+        planType:
+          (targetObj.planType as string | null | undefined) ??
+          (resObj.planType as string | null | undefined),
+      }
     }
 
     yield* writeMessage({
@@ -228,8 +231,8 @@ export const readCodexCli = Effect.fnUntraced(function* (
       method: "account/rateLimits/read",
       params: null,
     })
-    let reply = yield* readMessage
-    let extracted = extractRateLimits(reply)
+    let reply = yield* readMessage(2)
+    let extracted = extractRawTarget(reply.result)
 
     if (!extracted) {
       yield* writeMessage({
@@ -238,8 +241,8 @@ export const readCodexCli = Effect.fnUntraced(function* (
         method: "account/rateLimits/read",
         params: null,
       })
-      reply = yield* readMessage
-      extracted = extractRateLimits(reply)
+      reply = yield* readMessage(3)
+      extracted = extractRawTarget(reply.result)
     }
 
     if (!extracted) {
@@ -250,24 +253,28 @@ export const readCodexCli = Effect.fnUntraced(function* (
     }
 
     const { target, planType } = extracted
+    const decodedTarget = yield* Schema.decodeUnknownEffect(CliBucketSchema)(target).pipe(
+      Effect.mapError((error) => shapeError("Codex app-server rate limits", error)),
+    )
+
     const windows: Window[] = []
 
-    if (target.primary?.windowDurationMins != null && target.primary.usedPercent != null) {
+    if (decodedTarget.primary) {
       windows.push({
-        span: classifySpan(Duration.minutes(target.primary.windowDurationMins)),
-        usedRatio: usedRatio(target.primary.usedPercent, "percent"),
-        ...(target.primary.resetsAt != null && {
-          resetsAt: DateTime.fromEpochSeconds(target.primary.resetsAt),
+        span: classifySpan(Duration.minutes(decodedTarget.primary.windowDurationMins)),
+        usedRatio: usedRatio(decodedTarget.primary.usedPercent, "percent"),
+        ...(decodedTarget.primary.resetsAt != null && {
+          resetsAt: DateTime.fromEpochSeconds(decodedTarget.primary.resetsAt),
         }),
       })
     }
 
-    if (target.secondary?.windowDurationMins != null && target.secondary.usedPercent != null) {
+    if (decodedTarget.secondary) {
       windows.push({
-        span: classifySpan(Duration.minutes(target.secondary.windowDurationMins)),
-        usedRatio: usedRatio(target.secondary.usedPercent, "percent"),
-        ...(target.secondary.resetsAt != null && {
-          resetsAt: DateTime.fromEpochSeconds(target.secondary.resetsAt),
+        span: classifySpan(Duration.minutes(decodedTarget.secondary.windowDurationMins)),
+        usedRatio: usedRatio(decodedTarget.secondary.usedPercent, "percent"),
+        ...(decodedTarget.secondary.resetsAt != null && {
+          resetsAt: DateTime.fromEpochSeconds(decodedTarget.secondary.resetsAt),
         }),
       })
     }
@@ -279,7 +286,7 @@ export const readCodexCli = Effect.fnUntraced(function* (
       })
     }
 
-    const plan = planType ?? account.plan
+    const plan = decodedTarget.planType ?? planType ?? account.plan
     return {
       _tag: "Snapshot",
       account: {
@@ -294,18 +301,19 @@ export const readCodexCli = Effect.fnUntraced(function* (
   }).pipe(Effect.scoped)
 })
 
-interface RolloutWindow {
-  readonly used_percent?: number
-  readonly window_minutes?: number
-  readonly resets_at?: number | null
-}
+const RolloutWindowSchema = Schema.Struct({
+  used_percent: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  window_minutes: Schema.Finite.check(Schema.isGreaterThan(0)),
+  resets_at: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+})
 
-interface RolloutRateLimits {
-  readonly limit_id?: string
-  readonly plan_type?: string | null
-  readonly primary?: RolloutWindow | null
-  readonly secondary?: RolloutWindow | null
-}
+const RolloutRateLimitsSchema = Schema.Struct({
+  limit_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  limit_name: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  plan_type: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  primary: Schema.optionalKey(Schema.NullOr(RolloutWindowSchema)),
+  secondary: Schema.optionalKey(Schema.NullOr(RolloutWindowSchema)),
+})
 
 export const readCodexFiles = Effect.fnUntraced(function* (
   account: Account,
@@ -333,7 +341,7 @@ export const readCodexFiles = Effect.fnUntraced(function* (
   let newestEvent: {
     timestamp: string
     timeMs: number
-    rate_limits: RolloutRateLimits
+    rawRateLimits: unknown
   } | null = null
 
   for (const file of rolloutFiles) {
@@ -347,22 +355,23 @@ export const readCodexFiles = Effect.fnUntraced(function* (
         const parsed = JSON.parse(trimmed) as {
           type?: string
           timestamp?: string
-          rate_limits?: RolloutRateLimits
+          rate_limits?: unknown
           payload?: {
             type?: string
             timestamp?: string
-            rate_limits?: RolloutRateLimits
+            rate_limits?: unknown
           }
         }
         const payload = parsed.payload ?? parsed
         if (payload.type !== "token_count") continue
         const rateLimits = payload.rate_limits
-        if (rateLimits?.limit_id !== "codex") continue
+        if (!rateLimits || typeof rateLimits !== "object") continue
+        if ((rateLimits as Record<string, unknown>).limit_id !== "codex") continue
         const timestamp = parsed.timestamp ?? payload.timestamp
         if (!timestamp) continue
         const timeMs = DateTime.toEpochMillis(DateTime.makeUnsafe(timestamp))
         if (!newestEvent || timeMs > newestEvent.timeMs) {
-          newestEvent = { timestamp, timeMs, rate_limits: rateLimits }
+          newestEvent = { timestamp, timeMs, rawRateLimits: rateLimits }
         }
       } catch {
         // ignore line decode error
@@ -377,10 +386,13 @@ export const readCodexFiles = Effect.fnUntraced(function* (
     })
   }
 
-  const { rate_limits, timestamp } = newestEvent
+  const { rawRateLimits, timestamp } = newestEvent
+  const rate_limits = yield* Schema.decodeUnknownEffect(RolloutRateLimitsSchema)(
+    rawRateLimits,
+  ).pipe(Effect.mapError((error) => shapeError("Codex rollout rate limits", error)))
   const windows: Window[] = []
 
-  if (rate_limits.primary?.window_minutes != null && rate_limits.primary.used_percent != null) {
+  if (rate_limits.primary) {
     windows.push({
       span: classifySpan(Duration.minutes(rate_limits.primary.window_minutes)),
       usedRatio: usedRatio(rate_limits.primary.used_percent, "percent"),
@@ -390,7 +402,7 @@ export const readCodexFiles = Effect.fnUntraced(function* (
     })
   }
 
-  if (rate_limits.secondary?.window_minutes != null && rate_limits.secondary.used_percent != null) {
+  if (rate_limits.secondary) {
     windows.push({
       span: classifySpan(Duration.minutes(rate_limits.secondary.window_minutes)),
       usedRatio: usedRatio(rate_limits.secondary.used_percent, "percent"),

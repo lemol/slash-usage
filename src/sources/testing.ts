@@ -156,6 +156,7 @@ export interface FakeAppServerOptions {
   readonly exit?: number
   readonly initializeError?: unknown
   readonly spawnFailure?: boolean
+  readonly notifications?: ReadonlyArray<unknown>
 }
 
 export const fakeAppServer = (options: FakeAppServerOptions = {}) => {
@@ -197,6 +198,14 @@ export const fakeAppServer = (options: FakeAppServerOptions = {}) => {
                 stdoutQueue,
                 new TextEncoder().encode(`${JSON.stringify(reply)}\n`),
               )
+              if (options.notifications) {
+                for (const notif of options.notifications) {
+                  yield* Queue.offer(
+                    stdoutQueue,
+                    new TextEncoder().encode(`${JSON.stringify(notif)}\n`),
+                  )
+                }
+              }
             } else if (msg.method === "account/rateLimits/read") {
               const resp = options.rateLimitsResponses?.[rateLimitsIndex++]
               const respObj = resp as Record<string, unknown> | undefined

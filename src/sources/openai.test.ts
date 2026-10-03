@@ -114,11 +114,75 @@ describe("OpenAI endpoints", () => {
   test.each([
     ["90", 90],
     ["Sat, 03 Oct 2026 04:02:00 GMT", 120],
+    ["Sat, 03 Oct 2026 03:00:00 GMT", 0],
+    ["garbage", undefined],
+    ["-1", undefined],
+    [undefined, undefined],
   ] as const)("honours Retry-After %s on 429", async (header, expected) => {
-    const err = await failure({ status: 429, headers: { "retry-after": header } })
+    const err = await failure({
+      status: 429,
+      ...(header !== undefined && { headers: { "retry-after": header } }),
+    })
     expect(err.retryAfter === undefined ? undefined : Duration.toSeconds(err.retryAfter)).toBe(
       expected,
     )
+  })
+
+  test("clamps over-limit utilization >100 to 1", async () => {
+    const { result } = run(read, [
+      {
+        body: {
+          rate_limit: {
+            primary_window: {
+              used_percent: 125,
+              limit_window_seconds: 18000,
+            },
+          },
+        },
+      },
+    ])
+    const snapshot = await result
+    expect(snapshot.windows[0]?.usedRatio).toBe(1)
+  })
+
+  test("parses additional_rate_limits with scoped windows", async () => {
+    const { result } = run(read, [
+      {
+        body: {
+          rate_limit: {
+            primary_window: {
+              used_percent: 15,
+              limit_window_seconds: 18000,
+            },
+          },
+          additional_rate_limits: [
+            {
+              metered_feature: "codex-spark",
+              rate_limit: {
+                primary_window: {
+                  used_percent: 40,
+                  limit_window_seconds: 18000,
+                  reset_at: 1791000000,
+                },
+              },
+            },
+          ],
+        },
+      },
+    ])
+    const snapshot = await result
+    expect(snapshot.windows).toEqual([
+      {
+        span: "5h",
+        usedRatio: 0.15,
+      },
+      {
+        span: "5h",
+        usedRatio: 0.4,
+        scope: "codex-spark",
+        resetsAt: DateTime.fromEpochSeconds(1791000000),
+      },
+    ])
   })
 
   test("rejects malformed response with shape-changed", async () => {

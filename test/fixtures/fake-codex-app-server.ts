@@ -18,7 +18,13 @@ rl.on("line", (line) => {
       process.stdout.write(
         `${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { userAgent: "codex/0.1.0" } })}\n`,
       )
+      process.stdout.write(
+        `${JSON.stringify({ jsonrpc: "2.0", method: "remoteControl/status/changed", params: {} })}\n`,
+      )
     } else if (msg.method === "account/rateLimits/read") {
+      process.stdout.write(
+        `${JSON.stringify({ jsonrpc: "2.0", method: "account/updated", params: {} })}\n`,
+      )
       rateLimitsCalls++
       if (process.env.CODEX_EMPTY_FIRST === "1" && rateLimitsCalls === 1) {
         process.stdout.write(
