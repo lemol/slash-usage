@@ -1,0 +1,25 @@
+{
+  "anthropic": {
+    "type": "oauth",
+    "access": "REDACTED-access-token",
+    "refresh": "REDACTED-refresh-token",
+    "expires": 1893456000000
+  },
+  "openai-codex": {
+    "type": "oauth",
+    "access": "REDACTED-access-token",
+    "refresh": "REDACTED-refresh-token",
+    "expires": 1791500000000,
+    "accountId": "account-placeholder"
+  },
+  "github-copilot": {
+    "type": "oauth",
+    "access": "REDACTED",
+    "refresh": "REDACTED",
+    "expires": 1893456000000
+  },
+  "google-gemini": {
+    "type": "api_key",
+    "key": "REDACTED"
+  }
+}

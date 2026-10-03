@@ -15,3 +15,11 @@ export {
   readCodexFiles,
 } from "./codex.ts"
 export { OpenAI, OpenAICredential } from "./openai.ts"
+export {
+  discoverPi,
+  type PiDiscovery,
+  type PiOptions,
+  readPi,
+  readPiAnthropic,
+  readPiOpenAI,
+} from "./pi.ts"
