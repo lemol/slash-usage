@@ -78,14 +78,18 @@ layers. The real process-spawning app-server test is tagged `.slow.test.ts` and 
 `discoverPi({ agentDir? })` returns a `pi` source, the supported credentials,
 and every unsupported store key. It reads `<agentDir>/auth.json` (defaults to
 `PI_CODING_AGENT_DIR`, then `$HOME/.pi/agent`). The `anthropic` entry becomes
-a Claude credential (its stored OAuth scopes include `user:profile`; plan and
-tiers are unknown until the endpoint answers) and the `openai-codex` entry a
+a Claude credential (the stored entry keeps no scope list, so the login's
+known scopes stand in, including `user:profile` which the Anthropic provider
+requires; the entry stores no plan or tier, so plan stays unknown and the
+endpoint reports windows only) and the `openai-codex` entry a
 ChatGPT credential whose `accountId` is both the identity and the
-`ChatGPT-Account-Id` header. Other keys are listed in `unsupported` for
-`slash-usage --sources` and otherwise ignored. Refresh tokens are discarded;
+`ChatGPT-Account-Id` header. Other non-null keys are listed in `unsupported` for
+`slash-usage --sources` and otherwise ignored (null entries count as absent).
+Refresh tokens are discarded;
 tokens are used read-only and pi refreshes under its own lock.
 
 `readPiAnthropic(discovery)` and `readPiOpenAI(discovery)` read one login
 through the Anthropic and OpenAI endpoint fetchers; `readPi(options?)` reads
 every supported login and returns each snapshot. A failing login does not hide
-the others; with no successful read the first failure is reported.
+the others; with no successful read the first failure is reported, or
+`no-credential` when the store holds no supported login.

@@ -114,6 +114,23 @@ describe("pi discovery", () => {
     },
   )
 
+  test("a malformed supported login fails the whole store even beside a valid login", async () => {
+    const { result } = run(Effect.result(discoverPi()), {
+      files: fakeFiles({
+        "/home/fake/.pi/agent/auth.json": JSON.stringify({
+          anthropic: { access: "" },
+          "openai-codex": piStored["openai-codex"],
+        }),
+      }),
+    })
+    const outcome = await result
+    expect(outcome._tag).toBe("Failure")
+    if (outcome._tag === "Failure") {
+      expect(outcome.failure.reason).toBe("shape-changed")
+      expect(JSON.stringify(outcome)).not.toContain("REDACTED-access-token")
+    }
+  })
+
   test("treats null entries as absent logins", async () => {
     const { result } = run(discoverPi(), {
       files: fakeFiles({
@@ -128,6 +145,23 @@ describe("pi discovery", () => {
     expect(discovery.anthropic).toBeUndefined()
     expect(discovery.openai).toBeUndefined()
     expect(discovery.unsupported).toEqual(["github-copilot"])
+  })
+
+  test("does not report nulled unsupported keys", async () => {
+    const { result } = run(discoverPi(), {
+      files: fakeFiles({
+        "/home/fake/.pi/agent/auth.json": JSON.stringify({
+          anthropic: null,
+          "openai-codex": null,
+          "github-copilot": null,
+          "google-gemini": { type: "oauth" },
+        }),
+      }),
+    })
+    const discovery = await result
+    expect(discovery.anthropic).toBeUndefined()
+    expect(discovery.openai).toBeUndefined()
+    expect(discovery.unsupported).toEqual(["google-gemini"])
   })
 
   test("does not need HOME when a directory is supplied", async () => {

@@ -72,9 +72,10 @@ const piAnthropicScopes = [
 
 /**
  * Resolves `<agentDir>/auth.json`. Reads the store only: refresh tokens are
- * discarded and pi refreshes under its own lock. A file that parses always
- * succeeds, even with no supported login, so `--sources` can report what it
- * found; `readPi` fails `no-credential` then.
+ * discarded and pi refreshes under its own lock. A file with no supported
+ * login succeeds, so `--sources` can report what it found; `readPi` fails
+ * `no-credential` then. A malformed supported login fails the whole store
+ * (`shape-changed`), even beside a valid login.
  */
 export const discoverPi = Effect.fnUntraced(function* (options?: PiOptions) {
   const path = yield* Path.Path
@@ -143,7 +144,7 @@ export const discoverPi = Effect.fnUntraced(function* (options?: PiOptions) {
   }
 
   const unsupported = Object.keys(store).filter(
-    (key) => key !== "anthropic" && key !== "openai-codex",
+    (key) => key !== "anthropic" && key !== "openai-codex" && store[key] != null,
   )
   return {
     source,
