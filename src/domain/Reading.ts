@@ -1,0 +1,38 @@
+import { Schema } from "effect"
+import { Account } from "./Account.ts"
+import { Window } from "./Window.ts"
+
+/** How a snapshot was obtained. */
+export const Via = Schema.Literals(["cli", "endpoint", "files", "passive"])
+export type Via = typeof Via.Type
+
+/** An account's windows as observed at `observedAt`. A stale snapshot keeps its original time. */
+export const Snapshot = Schema.TaggedStruct("Snapshot", {
+  account: Account,
+  windows: Schema.Array(Window),
+  observedAt: Schema.DateTimeUtc,
+  via: Via,
+  stale: Schema.Boolean,
+})
+export type Snapshot = typeof Snapshot.Type
+
+export const UnknownReason = Schema.Literals([
+  "no-credential",
+  "auth-expired",
+  "unsupported-plan",
+  "rate-limited",
+  "shape-changed",
+  "unreachable",
+])
+export type UnknownReason = typeof UnknownReason.Type
+
+/** An account that could not be read, and why. */
+export const Unknown = Schema.TaggedStruct("Unknown", {
+  account: Account,
+  reason: UnknownReason,
+  detail: Schema.String,
+})
+export type Unknown = typeof Unknown.Type
+
+export const Reading = Schema.Union([Snapshot, Unknown]).pipe(Schema.toTaggedUnion("_tag"))
+export type Reading = typeof Reading.Type
