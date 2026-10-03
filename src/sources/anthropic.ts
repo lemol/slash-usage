@@ -190,10 +190,10 @@ export class Anthropic extends Context.Service<
         }
         const subscription = credential.subscriptionType
         const tier = credential.rateLimitTier
+        const isMaxTier = tier === "default_claude_max_5x" || tier === "default_claude_max_20x"
         // Enterprise can report a Max tier; the subscription remains authoritative.
         const plan =
-          subscription === "max" &&
-          (tier === "default_claude_max_5x" || tier === "default_claude_max_20x")
+          (subscription === "max" || subscription == null) && isMaxTier
             ? tier.slice("default_claude_".length)
             : (subscription ?? tier ?? undefined)
         return { id, sources: [source], ...(plan !== undefined && { plan }) }

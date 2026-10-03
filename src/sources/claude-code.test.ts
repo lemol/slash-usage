@@ -160,23 +160,56 @@ describe("Keychain adapter", () => {
 })
 
 describe("Claude Code source", () => {
-  test("reads a Max account with normalized, scoped and absent windows", async () => {
-    const snapshot = await run(readClaudeCode(), { responses: [{ body: profile }, { body: max }] })
-    expect(snapshot.account).toEqual({
-      id: "anthropic:organization-placeholder",
-      plan: "max_5x",
-      sources: [{ _tag: "claude-code", configDir: "/home/fake/.claude" }],
+  test.each([
+    { tier: "default_claude_max_5x", plan: "max_5x" },
+    { tier: "default_claude_max_20x", plan: "max_20x" },
+  ])(
+    "reads a Max account with normalized ($plan), scoped and absent windows",
+    async ({ tier, plan }) => {
+      const maxCreds = JSON.stringify({
+        claudeAiOauth: { ...stored.claudeAiOauth, rateLimitTier: tier },
+      })
+      const snapshot = await run(readClaudeCode(), {
+        keychain: fakeKeychain(maxCreds),
+        responses: [{ body: profile }, { body: max }],
+      })
+      expect(snapshot.account).toEqual({
+        id: "anthropic:organization-placeholder",
+        plan,
+        sources: [{ _tag: "claude-code", configDir: "/home/fake/.claude" }],
+      })
+      expect(snapshot).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
+      expect(DateTime.formatIso(snapshot.observedAt)).toBe("2026-10-03T04:00:00.000Z")
+      expect(snapshot.windows).toEqual([
+        { span: "5h", usedRatio: 0.375, resetsAt: DateTime.makeUnsafe("2026-10-03T09:00:00Z") },
+        { span: "week", usedRatio: 0.62, resetsAt: DateTime.makeUnsafe("2026-10-09T04:00:00Z") },
+        { span: "week", scope: "opus", usedRatio: 0 },
+        { span: "week", scope: "oauth_apps", usedRatio: 0.125 },
+      ])
+      expect(JSON.stringify(snapshot)).not.toContain("REDACTED-access-token")
+      expect(JSON.stringify(snapshot)).not.toContain("REDACTED@example.invalid")
+    },
+  )
+
+  test.each([
+    { tier: "default_claude_max_5x", plan: "max_5x" },
+    { tier: "default_claude_max_20x", plan: "max_20x" },
+  ])("normalizes tier-only login without subscription to $plan", async ({ tier, plan }) => {
+    const tierOnlyCreds = JSON.stringify({
+      claudeAiOauth: {
+        ...stored.claudeAiOauth,
+        subscriptionType: null,
+        rateLimitTier: tier,
+      },
     })
-    expect(snapshot).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
-    expect(DateTime.formatIso(snapshot.observedAt)).toBe("2026-10-03T04:00:00.000Z")
-    expect(snapshot.windows).toEqual([
-      { span: "5h", usedRatio: 0.375, resetsAt: DateTime.makeUnsafe("2026-10-03T09:00:00Z") },
-      { span: "week", usedRatio: 0.62, resetsAt: DateTime.makeUnsafe("2026-10-09T04:00:00Z") },
-      { span: "week", scope: "opus", usedRatio: 0 },
-      { span: "week", scope: "oauth_apps", usedRatio: 0.125 },
-    ])
-    expect(JSON.stringify(snapshot)).not.toContain("REDACTED-access-token")
-    expect(JSON.stringify(snapshot)).not.toContain("REDACTED@example.invalid")
+    const account = await run(
+      Effect.gen(function* () {
+        const login = yield* discoverClaudeCode()
+        return yield* (yield* Anthropic).resolve(login.credential, login.source)
+      }),
+      { keychain: fakeKeychain(tierOnlyCreds), responses: [{ body: profile }] },
+    )
+    expect(account.plan).toBe(plan)
   })
 
   test("reads a Pro account from recorded live fixture with active windows and ignored breakdown", async () => {

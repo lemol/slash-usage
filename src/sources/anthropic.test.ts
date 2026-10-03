@@ -106,6 +106,36 @@ describe("Anthropic endpoints", () => {
     expect(requests).toHaveLength(1)
   })
 
+  test.each([
+    { subscriptionType: "max", rateLimitTier: "default_claude_max_5x", plan: "max_5x" },
+    { subscriptionType: "max", rateLimitTier: "default_claude_max_20x", plan: "max_20x" },
+    { subscriptionType: undefined, rateLimitTier: "default_claude_max_5x", plan: "max_5x" },
+    { subscriptionType: null, rateLimitTier: "default_claude_max_20x", plan: "max_20x" },
+    { subscriptionType: "enterprise", rateLimitTier: "default_claude_max_5x", plan: "enterprise" },
+    { subscriptionType: "pro", rateLimitTier: "default_claude_ai", plan: "pro" },
+    { subscriptionType: "max", rateLimitTier: null, plan: "max" },
+    { subscriptionType: undefined, rateLimitTier: undefined, plan: undefined },
+  ])(
+    "resolves plan from subscription and tier ($subscriptionType, $rateLimitTier -> $plan)",
+    async ({ subscriptionType, rateLimitTier, plan }) => {
+      const { subscriptionType: _s, rateLimitTier: _r, ...base } = stored.claudeAiOauth
+      const cred = Schema.decodeUnknownSync(AnthropicCredential)({
+        ...base,
+        accessToken: "REDACTED-plan-token",
+        ...(subscriptionType !== undefined && { subscriptionType }),
+        ...(rateLimitTier !== undefined && { rateLimitTier }),
+      })
+      const resolved = await run(
+        Effect.gen(function* () {
+          const provider = yield* Anthropic
+          return yield* provider.resolve(cred, source)
+        }),
+        [{ body: profile }],
+      ).result
+      expect(resolved.plan).toBe(plan)
+    },
+  )
+
   test.each(["usage", "profile"] as const)(
     "maps status and transport failures on %s without echoing response bodies",
     async (path) => {

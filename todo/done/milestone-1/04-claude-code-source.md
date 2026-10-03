@@ -25,6 +25,13 @@ Two machines to verify on. The person's work machine has an `enterprise` account
 
 ## Comments
 
+### @lemol at 2026-10-03 06:07:08 +00:00
+
+Addressed code review findings (F1, F2, F3):
+- F1: Updated `src/sources/README.md` to document recorded live Pro usage/profile fixtures vs synthetic fixtures, qualified window decoding with `except *_breakdown telemetry`, and narrowed `Retry-After` specification to numeric or IMF-fixdate.
+- F2: Extended Max account test to `test.each` over both `default_claude_max_5x` and `default_claude_max_20x` tiers.
+- F3: Normalized known Max rate limit tiers (`default_claude_max_5x` -> `max_5x`, `default_claude_max_20x` -> `max_20x`) when `subscriptionType` is null or absent, preserving enterprise-over-tier precedence. Added tests covering subscription and tier plan resolution and tier-only login normalization.
+
 ### @lemol at 2026-10-03 05:55:55 +00:00
 
 Verified Claude Code live on the second machine with a real Pro account (`default_claude_ai`). The live Anthropic `/api/oauth/usage` endpoint returned active `five_hour` and `seven_day` windows along with a `seven_day_breakdown` breakdown table. Updated `anthropic.ts` to ignore breakdown telemetry rather than attempting to decode it as a quota window, preventing `shape-changed` decode failures. Recorded scrubbed responses in `src/sources/testing/claude-pro.json` and updated `claude-profile.json` and fixture docs. Added unit tests for breakdown handling and Pro fixture reads.

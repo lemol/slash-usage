@@ -36,13 +36,17 @@ uncached read. Failures are domain `ReadError`s; the Usage service will map them
 to `Unknown` or stale cache readings. Discovery can fail before a stable account
 ID is known, so it does not invent an account identity.
 
-Every non-null `five_hour`, `seven_day` and `seven_day_*` entry is decoded. Null
-and missing windows stay absent; `extra_usage` is ignored for milestone 3.
-Percentages become fractions, over-limit values clamp to one, invalid fields
-produce safe decode diagnostics, and HTTP 429 preserves numeric or HTTP-date
-`Retry-After`. Subscription type takes precedence over rate-limit tier; a Max
-subscription with a known multiplier is named `max_5x` or `max_20x`.
+Every non-null `five_hour`, `seven_day` and `seven_day_*` entry is decoded,
+except `*_breakdown` telemetry. Null and missing windows stay absent;
+`extra_usage` is ignored for milestone 3. Percentages become fractions,
+over-limit values clamp to one, invalid fields produce safe decode
+diagnostics, and HTTP 429 preserves numeric or IMF-fixdate `Retry-After`.
+Subscription type takes precedence over rate-limit tier; a Max subscription with
+a known multiplier is named `max_5x` or `max_20x`. When subscription is absent
+or null, known multipliers are normalized to `max_5x` or `max_20x`.
 
-Fixtures in `testing/` are currently synthetic. Recorded responses and live
-verification on the two machines remain outstanding; unit tests use fake HTTP,
-Keychain, process and file-system layers exclusively.
+Pro usage and profile fixtures in `testing/` are recorded from live endpoints
+and scrubbed; Max, enterprise and changed-shape fixtures are synthetic (live
+recording of an enterprise account remains outstanding per milestone 1 / task
+07). Unit tests use fake HTTP, Keychain, process and file-system layers
+exclusively.
