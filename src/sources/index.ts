@@ -1,4 +1,5 @@
 export { Anthropic, AnthropicCredential } from "./anthropic.ts"
+export { AntigravityUsage } from "./antigravity.ts"
 export {
   type ClaudeCodeOptions,
   type ClaudeLogin,

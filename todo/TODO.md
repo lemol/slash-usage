@@ -4,7 +4,6 @@
 
 ## Milestone 2
 
-- [ ] [14 - Spike: antigravity agy usage and auth](./milestone-2/14-spike-antigravity-agy-usage-and-auth.md)
 - [ ] [15 - Spike: opencode auth store and Go usage](./milestone-2/15-spike-opencode-auth-store-and-go-usage.md)
 - [ ] [16 - Domain: four providers and sources](./milestone-2/16-domain-four-providers-and-sources.md)
 - [ ] [17 - Config: extra locations for new sources](./milestone-2/17-config-extra-locations-for-new-sources.md)

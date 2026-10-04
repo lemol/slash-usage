@@ -24,6 +24,10 @@ field replaced with placeholders.
 - `cursor-sand-usage.json`: scrubbed recorded response from
   `POST cursor.com/api/dashboard/get-sand-usage-status` (task 13 spike), with
   the dashboard user id replaced and no reset stamp in the shape.
+- `antigravity-usage.json`: scrubbed recorded response from
+  `agy -p "/usage" --output-format json` (task 14 spike), with two model
+  groups, weekly and 5h buckets, zero turns and zero token counters; the
+  shape carries no token, email or id.
 
 All tests run against fake HTTP, Keychain, process, and file system layers; no test
 touches live credentials or network endpoints.

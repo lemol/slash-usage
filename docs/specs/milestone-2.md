@@ -81,12 +81,38 @@ when it delivers: the recorded shape, the identity field, the token location
    `src/sources/testing/cursor-usage-summary.json` and
    `src/sources/testing/cursor-sand-usage.json`, decoded by the draft
    `CursorUsageSummary` and `CursorSandUsage` Schemas.
-3. **antigravity.** Confirm `agy -p "/usage" --output-format json` returns
-   `command.data.groups[].buckets[]` with `remaining_fraction` and
-   `reset_time` without starting an agent turn; find the agy configuration
-   directory, multi-account behaviour and environment override; confirm the
-   Cloud Code Assist `retrieveUserQuota` fallback via
-   `~/.gemini/oauth_creds.json`.
+3. **antigravity (recorded 2026-10-04, task 14).** `agy -p "/usage"
+   --output-format json` (agy 1.2.16; `/quota` is an alias returning the same
+   `command.name: "usage"`) exits 0 with `status: "SUCCESS"`, `num_turns: 0`,
+   all `usage` token counters 0, an empty `conversation_id` and no new
+   conversation record: it starts no agent turn and consumes no inference
+   quota. `command.data.groups[]` carries `name`, `description` and
+   `buckets[]` with `id`, `name`, optional `description`, `window` (`"5h"` /
+   `"weekly"`), `remaining_fraction` (0..1) and `reset_time` (ISO). Recorded
+   groups: `Gemini Models` (Gemini Flash, Gemini Pro) and `Claude and GPT
+   models` (Claude Opus, Claude Sonnet, GPT-OSS), each with weekly and 5h
+   buckets; untouched buckets omit `description`. The response carries no
+   identity. Identity is the `sub` claim of the `id_token` in
+   `<geminiDir>/antigravity-cli/antigravity-oauth-token` (`{token:
+   {access_token, token_type, refresh_token, expiry}, auth_method:
+   "consumer", id_token}`, with `email` beside `sub`). The CLI handles auth
+   internally: the file token had expired while `/usage` still returned live
+   data, and with `HOME` pointed elsewhere it fails `authentication failed or
+   timed out` — the location field is `geminiDir`, default `~/.gemini`, with
+   no environment override found (no config/auth flags in `agy --help`, no
+   `*_HOME` / `*_CONFIG` names in the binary). One active account:
+   `<geminiDir>/google_accounts.json` holds `{active, old: []}` and
+   `selectedAuthType` is `"oauth-personal"`. Fallback:
+   `<geminiDir>/oauth_creds.json` holds the Gemini CLI OAuth login
+   (`{access_token, scope, token_type, id_token, expiry_date,
+   refresh_token}`); `POST
+   https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota` with
+   `{"project"}` (the project via `:loadCodeAssist`) returns `{buckets:
+   [{modelId, tokenType, remainingFraction, resetTime}]}` — request counts,
+   never tokens, best effort. Not probed live: the recorded `access_token`
+   expired 2025-07 and tokens are never refreshed. Scrubbed fixture:
+   `src/sources/testing/antigravity-usage.json`, decoded by the draft
+   `AntigravityUsage` Schema.
 4. **opencode.** Find the OpenCode authentication file; confirm
    `GET https://opencode.ai/zen/go/v1/usage` returns the three dollar windows;
    map the provider-login keys in the store onto the existing providers.
@@ -152,8 +178,11 @@ when it delivers: the recorded shape, the identity field, the token location
   `agy` is not signed in. It returns remaining requests, never tokens, and
   is best effort.
 - **Discovery:** the `agy` binary, which handles authentication internally;
-  the spike fixes the configuration directory and environment override.
-- **Identity:** the Google user identifier in the quota response (§0.3).
+  `<geminiDir>/antigravity-cli/antigravity-oauth-token` (`geminiDir` default
+  `~/.gemini`, no environment override, §0.3) for identity only, never its
+  refresh token.
+- **Identity:** the `sub` claim of the `id_token` in
+  `antigravity-oauth-token`; the `/usage` response carries no identity (§0.3).
 - There is no files path: conversation databases hold no usage.
 
 ### `opencode`
@@ -185,7 +214,7 @@ harness's documented environment override:
 | ------------ | ----------- | ------------------------------------------ |
 | `muse`       | `configDir` | `MUSE_AUTH_PATH`, `XDG_CONFIG_HOME`        |
 | `cursor`     | `userDir`     | none found (§0.2)                          |
-| `antigravity`| (spike §0.3)| (spike §0.3)                               |
+| `antigravity`| `geminiDir`  | none found (§0.3)                          |
 | `opencode`   | (spike §0.4)| `OPENCODE_GO_API_KEY`                      |
 
 Account names and hidden flags work for the new account ids unchanged.
