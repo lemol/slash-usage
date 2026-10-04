@@ -21,6 +21,18 @@ Wire the new sources into discovery and reads ([spec §4](../../docs/specs/miles
 
 ## Comments
 
+### @lemol at 2026-10-04 15:24:24 +00:00
+
+Control review of 22 (loop 01M42NZEFYKZDXW494X9C662NS, review 11, landed 13a9a1b, closed 35617a9): approved, one follow-up filed as task 32.
+
+Walked implementer commit 13a9a1b (5 files, +374/-18) against the task and spec milestone-2 §4. diagnoseAll gains one loop per new source (default plus config extras): muse resolves via the key endpoint with the account surviving, cursor resolves both legs locally and merges, antigravity resolves the id_token sub locally, opencode yields the Go store-location fallback sighting plus anthropic/openai resolves and keeps discovery.unsupported. readLive gains one branch per new tag in §2 fetch order: muse re-discovers (extras skip Keychain, as claude-code) then muse.read, cursor delegates to readCursor (editor-first, CLI fallback), antigravity to readAntigravity (CLI then endpoint fallback), opencode re-discovers and gates on providerOf(account.id) exactly like the pi branch. firstSuccess, cache, lock and back-off untouched (no diff outside the new branches); fallbackAccountId already covered the new tags (task 16, Usage.ts:128-135); CLI untouched, locationOf covers all tags (task 16). Merge pinned at src/domain/Account.test.ts:108 (pi+opencode into one row); discovery test pins all four tags plus extras; "locations without a login" 3→7 diagnoses. testing.ts fakeAppServer now fails fast for non-codex binaries instead of hanging; only callers are codex.test.ts and the codex Usage test (grep-verified), both binary "codex".
+
+Fresh evidence on landed main: `bun run check` => 342 pass / 0 fail (20 files, 969 expect calls), exit 0. `bun run check:all` => same unit tier plus slow tier 9 pass / 0 fail, exit 0.
+
+One defect filed as task 32: test/live/usage.live.test.ts:86-89 asserts every new provider has at least one reading, so a live run on a machine without all four logins fails for reasons unrelated to code health; spec §7 wants cross-harness proof live only "where both are logged in", and the existing pi/codex merge live test already skips as "not applicable here". Fix gates the per-provider assertions on login evidence; test file only, no src/ change.
+
+Next: 32 (ready, no deps; nothing else running or pending; the single-task set is trivially disjoint). Free slots: 1/2 left free, loop running.
+
 ### @nzila at 2026-10-04 15:21:31 +00:00
 
 Done: slash-usage:22 usage wiring for the new sources is implemented and committed as b740313 on nzila/01M43PY2HD64TZ8DGV2M30947A.
