@@ -2,6 +2,7 @@
 // `SLASH_USAGE_LIVE=1 bun test test/live`. Never in CI: it touches the
 // network, the Keychain and real harness processes.
 import { describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
@@ -46,6 +47,100 @@ const piAccountId = (): string | undefined => {
   return typeof id === "string" && id.length > 0 ? id : undefined
 }
 
+// Login evidence for gating presence assertions only. Each helper answers
+// whether this machine's file store holds a directly usable login marker;
+// discovery and reads stay the source of truth for the readings themselves.
+// Markers are existence and shape checks: values that could authenticate
+// (tokens, secrets) are never logged or returned, only their presence is
+// reported.
+//
+// Evidence is file-only on purpose: probing the macOS Keychain with
+// `security find-generic-password` hangs on consent (observed 2026-10-04:
+// direct shell read took 11.1s wall before exit 0, and a spawned read with
+// piped stdio hit a 5s timeout), so a helper that shells out to `security`
+// would stall the suite and still answer late. Keychain-only logins need no
+// evidence leg: the skip below applies only when no reading carries the
+// provider prefix, so wherever discovery resolves a Keychain credential the
+// assertion runs on the readings as before.
+
+const museAuthPath = (): string => {
+  const override = process.env.MUSE_AUTH_PATH
+  if (override !== undefined && override !== "") return override
+  const xdg = process.env.XDG_CONFIG_HOME
+  if (xdg !== undefined && xdg !== "") return join(xdg, "muse", "auth.json")
+  return join(home, ".config", "muse", "auth.json")
+}
+
+const museLoggedIn = (): boolean => {
+  const store = readJson(museAuthPath()) as
+    | { providers?: { meta?: { access_token?: unknown } } }
+    | undefined
+  const token = store?.providers?.meta?.access_token
+  return typeof token === "string" && token.length > 0
+}
+
+const cursorLoggedIn = (): boolean => {
+  const userDir =
+    process.platform === "darwin"
+      ? join(home, "Library", "Application Support", "Cursor", "User")
+      : process.platform === "win32"
+        ? join(home, "AppData", "Roaming", "Cursor", "User")
+        : join(home, ".config", "Cursor", "User")
+  const db = join(userDir, "globalStorage", "state.vscdb")
+  if (!existsSync(db)) return false
+  // A read-only query for the session value: fast local file, no secrets leave here.
+  try {
+    const output = execFileSync(
+      "sqlite3",
+      [`file:${db}?mode=ro`, "SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessToken';"],
+      { timeout: 5_000, stdio: ["ignore", "pipe", "ignore"] },
+    )
+    // Any stored session value counts: discovery defines the account from
+    // the locally decoded `sub` and never checks expiry up front.
+    return output.toString().trim().length > 0
+  } catch {
+    return false
+  }
+}
+
+const antigravityLoggedIn = (): boolean => {
+  const geminiDir = join(home, ".gemini")
+  const token = readJson(join(geminiDir, "antigravity-cli", "antigravity-oauth-token")) as
+    | { id_token?: unknown }
+    | undefined
+  if (typeof token?.id_token === "string" && token.id_token.trim() !== "") return true
+  const creds = readJson(join(geminiDir, "oauth_creds.json")) as
+    | { id_token?: unknown; access_token?: unknown }
+    | undefined
+  return (
+    (typeof creds?.id_token === "string" && creds.id_token.trim() !== "") ||
+    (typeof creds?.access_token === "string" && creds.access_token.trim() !== "")
+  )
+}
+
+const openCodeDataDir = (): string => {
+  const xdg = process.env.XDG_DATA_HOME
+  if (xdg !== undefined && xdg !== "") return join(xdg, "opencode")
+  return join(home, ".local", "share", "opencode")
+}
+
+const openCodeLoggedIn = (): boolean => {
+  if ((process.env.OPENCODE_GO_API_KEY ?? "") !== "") return true
+  if ((process.env.OPENCODE_AUTH_CONTENT ?? "") !== "") return true
+  const store = readJson(join(openCodeDataDir(), "auth.json")) as
+    | Record<string, unknown>
+    | undefined
+  if (store === undefined) return false
+  return ["opencode", "opencode-go", "anthropic", "openai"].some((key) => store[key] != null)
+}
+
+const newHarnessLoginEvidence: Readonly<Record<string, () => boolean>> = {
+  muse: museLoggedIn,
+  cursor: cursorLoggedIn,
+  "google-antigravity": antigravityLoggedIn,
+  opencode: openCodeLoggedIn,
+}
+
 const allLive = Effect.gen(function* () {
   const service = yield* Usage
   return yield* service.all({ refresh: true })
@@ -85,6 +180,15 @@ describeLive("live accounts", () => {
     }
     for (const provider of newHarnessProviders) {
       const accounts = readings.filter((reading) => reading.account.id.startsWith(`${provider}:`))
+      // A provider with no login on this machine leaves no readings at all
+      // (locations without a login add no account), so its absence is
+      // skipped, not failed. A provider whose file store holds a login but
+      // still yields no reading keeps the assertion: discovery dropped a
+      // credential it should resolve.
+      if (accounts.length === 0 && newHarnessLoginEvidence[provider]?.() !== true) {
+        console.log(`live check skipped for ${provider}: not logged in on this machine`)
+        continue
+      }
       expect(accounts.length).toBeGreaterThan(0)
     }
     const summary = readings.map((reading) =>
