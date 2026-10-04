@@ -25,11 +25,11 @@ import {
 } from "../domain/index.ts"
 
 /**
- * Draft decode of `GET https://cursor.com/api/usage-summary` from the task 13
- * spike, recorded 2026-10-04 against a logged-in machine. The scrubbed
- * response lives in `./testing/cursor-usage-summary.json` (billing dates
- * shifted, no token, email or id in the shape). Task 19 grows this into the
- * full source: discovery, identity, endpoint fetch and window mapping.
+ * Cursor source: discovery, identity, endpoint fetch and window mapping for
+ * `GET https://cursor.com/api/usage-summary`, decoded from the task 13 spike
+ * recorded 2026-10-04 against a logged-in machine. The scrubbed response
+ * lives in `./testing/cursor-usage-summary.json` (billing dates shifted, no
+ * token, email or id in the shape).
  *
  * All fields stay optional: over-limit, team and enterprise accounts omit
  * blocks, and `onDemand.limit`/`remaining` are null when on-demand is off.
