@@ -192,7 +192,10 @@ export const fakeAppServer = (options: FakeAppServerOptions = {}) => {
   const requests: Array<Record<string, unknown>> = []
   const spawn = Effect.fnUntraced(function* (command: ChildProcess.Command) {
     commands.push(command)
-    if (options.spawnFailure) {
+    // This fake speaks only the codex app-server protocol: any other binary
+    // fails fast instead of hanging on a stdout that never answers.
+    const binary = command._tag === "StandardCommand" ? command.command.split("/").pop() : undefined
+    if (options.spawnFailure || binary !== "codex") {
       return yield* Effect.fail(
         PlatformError.systemError({
           _tag: "NotFound",

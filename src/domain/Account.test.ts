@@ -105,6 +105,24 @@ describe("new providers and sources", () => {
     expect(Schema.decodeUnknownSync(Account)(JSON.parse(JSON.stringify(json)))).toEqual(account)
   })
 
+  test("merges same-account logins from multiple harnesses into one row", () => {
+    const id = makeAccountId("openai", "acct-1")
+    expect(
+      mergeAccounts([
+        { id, source: { _tag: "pi", agentDir: "/pi" } },
+        { id, source: { _tag: "opencode", dataDir: "/opencode" } },
+      ]),
+    ).toEqual([
+      {
+        id,
+        sources: [
+          { _tag: "pi", agentDir: "/pi" },
+          { _tag: "opencode", dataDir: "/opencode" },
+        ],
+      },
+    ])
+  })
+
   test("merges a pi login with an OpenCode login on the same ChatGPT account", () => {
     const sightings: Sighting[] = [
       { id: chatgpt, source: { _tag: "pi", agentDir: "/home/me/.pi/agent" } },

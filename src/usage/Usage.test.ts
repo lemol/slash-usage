@@ -14,6 +14,7 @@ import {
   type Snapshot,
 } from "../domain/index.ts"
 import { Anthropic } from "../sources/anthropic.ts"
+import { Muse } from "../sources/muse.ts"
 import { OpenAI } from "../sources/openai.ts"
 import stored from "../sources/testing/claude-credentials.json"
 import enterprise from "../sources/testing/claude-enterprise.json"
@@ -23,7 +24,13 @@ import weeklyOnly from "../sources/testing/codex-app-server-weekly-only.json"
 import codexCredentials from "../sources/testing/codex-credentials.json"
 import openaiUsage from "../sources/testing/openai-usage.json"
 import piAuth from "../sources/testing/pi-auth.json"
-import { fakeAppServer, fakeHttp, fakeKeychain } from "../sources/testing.ts"
+import {
+  fakeAppServer,
+  fakeCursorKeychain,
+  fakeHttp,
+  fakeKeychain,
+  fakeMuseKeychain,
+} from "../sources/testing.ts"
 import { fromClaudeStatusline } from "./passive.ts"
 import statusline from "./testing/claude-statusline.json"
 import { testLayer, type UsageFakes } from "./testing.ts"
@@ -341,6 +348,10 @@ describe("live wiring", () => {
     readonly keychain?: string
     readonly anthropic: Layer.Layer<HttpClient.HttpClient>
     readonly openai: Layer.Layer<HttpClient.HttpClient>
+    readonly muse?: Layer.Layer<HttpClient.HttpClient>
+    readonly museKeychain?: string
+    readonly cursorKeychain?: string
+    readonly http?: Layer.Layer<HttpClient.HttpClient>
     readonly config?: (home: string) => unknown
   }) =>
     Effect.gen(function* () {
@@ -362,7 +373,11 @@ describe("live wiring", () => {
         Layer.provide(Cache.layer({ directory: cache })),
         Layer.provide(Anthropic.layer.pipe(Layer.provide(options.anthropic))),
         Layer.provide(OpenAI.layer.pipe(Layer.provide(options.openai))),
+        Layer.provide(Muse.layer.pipe(Layer.provide(options.muse ?? fakeHttp([]).layer))),
         Layer.provide(fakeKeychain(options.keychain).layer),
+        Layer.provide(fakeMuseKeychain(options.museKeychain).layer),
+        Layer.provide(fakeCursorKeychain(options.cursorKeychain).layer),
+        Layer.provide(options.http ?? fakeHttp([]).layer),
         Layer.provide(fakeProcesses(100)),
         Layer.provide(Path.layer),
         Layer.provide(provider),
@@ -371,10 +386,50 @@ describe("live wiring", () => {
       return { home, usage, provider }
     })
 
+  const sourcesLive = () => Effect.flatMap(Usage, (service) => service.sources())
+
   const snapshotLive = (account: Account) =>
     Effect.flatMap(Usage, (service) => service.snapshot(account))
 
   const allLive = () => Effect.flatMap(Usage, (service) => service.all({ refresh: true }))
+
+  describe("new source discovery", () => {
+    test("diagnoses default locations and configured extras", () =>
+      Effect.gen(function* () {
+        const { usage, provider, home } = yield* live({
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+          config: (root) => ({
+            sources: {
+              muse: [{ configDir: `${root}/muse-extra` }],
+              cursor: [{ userDir: `${root}/cursor-extra` }],
+              antigravity: [{ geminiDir: `${root}/agy-extra` }],
+              opencode: [{ dataDir: `${root}/opencode-extra` }],
+            },
+          }),
+        })
+        const diagnoses = yield* sourcesLive().pipe(Effect.provide(usage), Effect.provide(provider))
+        for (const tag of ["muse", "cursor", "antigravity", "opencode"] as const) {
+          expect(diagnoses.some((d) => d.source._tag === tag)).toBe(true)
+        }
+        expect(diagnoses.map((d) => d.source)).toContainEqual({
+          _tag: "muse",
+          configDir: `${home}/muse-extra`,
+        })
+        expect(diagnoses.map((d) => d.source)).toContainEqual({
+          _tag: "cursor",
+          userDir: `${home}/cursor-extra`,
+        })
+        expect(diagnoses.map((d) => d.source)).toContainEqual({
+          _tag: "antigravity",
+          geminiDir: `${home}/agy-extra`,
+        })
+        expect(diagnoses.map((d) => d.source)).toContainEqual({
+          _tag: "opencode",
+          dataDir: `${home}/opencode-extra`,
+        })
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+  })
 
   describe("pi provider isolation", () => {
     test("an anthropic account never reads a pi dir holding only an openai login", () =>
@@ -586,7 +641,11 @@ describe("live wiring", () => {
         Layer.provide(Cache.layer({ directory: cache })),
         Layer.provide(Anthropic.layer.pipe(Layer.provide(fakeHttp([]).layer))),
         Layer.provide(OpenAI.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+        Layer.provide(Muse.layer.pipe(Layer.provide(fakeHttp([]).layer))),
         Layer.provide(fakeKeychain().layer),
+        Layer.provide(fakeMuseKeychain().layer),
+        Layer.provide(fakeCursorKeychain().layer),
+        Layer.provide(fakeHttp([]).layer),
         Layer.provide(spawner.layer),
         Layer.provide(fakeProcesses(100)),
         Layer.provide(Path.layer),
@@ -624,7 +683,11 @@ describe("live wiring", () => {
         Layer.provide(Cache.layer({ directory: cache })),
         Layer.provide(Anthropic.layer.pipe(Layer.provide(http.layer))),
         Layer.provide(OpenAI.layer.pipe(Layer.provide(http.layer))),
+        Layer.provide(Muse.layer.pipe(Layer.provide(fakeHttp([]).layer))),
         Layer.provide(keychain.layer),
+        Layer.provide(fakeMuseKeychain().layer),
+        Layer.provide(fakeCursorKeychain().layer),
+        Layer.provide(fakeHttp([]).layer),
         Layer.provide(fakeProcesses(100)),
         Layer.provide(Path.layer),
         Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
@@ -706,7 +769,7 @@ describe("live wiring", () => {
           Effect.provide(usage),
           Effect.provide(provider),
         )
-        expect(diagnoses).toHaveLength(3)
+        expect(diagnoses).toHaveLength(7)
         for (const diagnosis of diagnoses) {
           expect(diagnosis.accounts).toEqual([])
           expect(diagnosis.failures).toHaveLength(1)
@@ -716,6 +779,10 @@ describe("live wiring", () => {
           "claude-code",
           "codex",
           "pi",
+          "muse",
+          "cursor",
+          "antigravity",
+          "opencode",
         ])
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
   })

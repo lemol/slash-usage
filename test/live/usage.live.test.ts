@@ -19,6 +19,7 @@ const describeLive = live ? describe : describe.skip
 const home = process.env.HOME ?? ""
 const codexHome = process.env.CODEX_HOME ?? join(home, ".codex")
 const piAgentDir = process.env.PI_CODING_AGENT_DIR ?? join(home, ".pi", "agent")
+const newHarnessProviders = new Set(["muse", "cursor", "google-antigravity", "opencode"])
 
 const readJson = (path: string): unknown | undefined => {
   try {
@@ -63,7 +64,9 @@ describeLive("live accounts", () => {
   test("every reading is well-formed", async () => {
     const readings: ReadonlyArray<Reading> = await allLive
     for (const reading of readings) {
-      expect(reading.account.id).toMatch(/^(anthropic|openai):.+/)
+      expect(reading.account.id).toMatch(
+        /^(anthropic|openai|muse|cursor|google-antigravity|opencode):.+/,
+      )
       if (reading._tag === "Snapshot") {
         for (const window of reading.windows) {
           expect(window.usedRatio).toBeGreaterThanOrEqual(0)
@@ -79,6 +82,10 @@ describeLive("live accounts", () => {
           "unreachable",
         ]).toContain(reading.reason)
       }
+    }
+    for (const provider of newHarnessProviders) {
+      const accounts = readings.filter((reading) => reading.account.id.startsWith(`${provider}:`))
+      expect(accounts.length).toBeGreaterThan(0)
     }
     const summary = readings.map((reading) =>
       reading._tag === "Snapshot"
