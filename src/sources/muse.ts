@@ -26,10 +26,10 @@ import {
 } from "../domain/index.ts"
 
 /**
- * Draft decode of `POST https://api.meta.ai/muse-code/key` from the task 12
- * spike, recorded 2026-10-04 against a logged-in machine. The scrubbed
- * response lives in `./testing/muse-key.json`. Task 18 grows this into the
- * full source: discovery, identity, endpoint fetch and window mapping.
+ * Muse source: discovery, identity, endpoint fetch and window mapping for
+ * `POST https://api.meta.ai/muse-code/key`, decoded from the task 12 spike
+ * recorded 2026-10-04 against a logged-in machine. The scrubbed response
+ * lives in `./testing/muse-key.json`.
  */
 const MuseUsageWindow = Schema.Struct({
   used_percent: Schema.Finite,
@@ -147,7 +147,7 @@ const safeFields = new Set([
   "subs_tier_name",
 ])
 
-export const shapeError = (where: string, error: Schema.SchemaError): ReadError =>
+const shapeError = (where: string, error: Schema.SchemaError): ReadError =>
   new ReadError({
     reason: "shape-changed",
     detail: `${where}: ${formatIssues(error.issue)

@@ -1,6 +1,6 @@
 # sources
 
-One file per source (`claude-code`, `codex`, `pi`, `cursor`, `antigravity`): discover credentials,
+One file per source (`claude-code`, `codex`, `pi`, `muse`, `cursor`, `antigravity`): discover credentials,
 resolve each to an `AccountId`, fetch windows in the order cli, endpoint,
 files. Endpoint fetchers belong to their provider so any source holding its
 credential can use them. Recorded, scrubbed fixtures live in `testing/`.
@@ -9,7 +9,7 @@ Imports `domain` only. Never writes a harness credential, never refreshes a
 token.
 
 Claude Code discovery, Anthropic provider, Codex source, OpenAI provider,
-pi source, Cursor source and Antigravity source are implemented (tasks 04–06, 18–20).
+pi source, Muse source, Cursor source and Antigravity source are implemented (tasks 04–06, 18–20).
 
 `discoverClaudeCode({ configDir?, skipKeychain? })` returns a source and a redacted credential.
 It reads the `Claude Code-credentials` Keychain item first, falling back to
@@ -96,7 +96,7 @@ every supported login and returns each snapshot. A failing login does not hide
 the others; with no successful read the first failure is reported, or
 `no-credential` when the store holds no supported login.
 
-<`discoverCursor({ userDir? })` returns a `cursor` source with the editor
+`discoverCursor({ userDir? })` returns a `cursor` source with the editor
 session and the CLI agent token. The editor login is read from
 `<userDir>/globalStorage/state.vscdb` (`cursorAuth/accessToken`) through a
 read-only `sqlite3` subprocess (`file:…?mode=ro`, never the refresh token);
