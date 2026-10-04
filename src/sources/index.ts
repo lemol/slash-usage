@@ -15,7 +15,17 @@ export {
   readCodexCli,
   readCodexFiles,
 } from "./codex.ts"
-export { CursorSandUsage, CursorUsageSummary } from "./cursor.ts"
+export {
+  type CursorCredential,
+  type CursorDiscovery,
+  CursorKeychain,
+  type CursorOptions,
+  CursorSandUsage,
+  CursorUsageSummary,
+  defaultCursorUserDir,
+  discoverCursor,
+  resolveCursor,
+} from "./cursor.ts"
 export { MuseKeyResponse } from "./muse.ts"
 export { OpenAI, OpenAICredential } from "./openai.ts"
 export { OpenCodeAuthStore, OpenCodeGoUsage } from "./opencode.ts"

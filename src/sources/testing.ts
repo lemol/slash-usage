@@ -8,6 +8,7 @@ import {
 import { type ChildProcess, ChildProcessSpawner } from "effect/process"
 import { ReadError } from "../domain/index.ts"
 import { Keychain } from "./claude-code.ts"
+import { CursorKeychain } from "./cursor.ts"
 
 export interface FakeResponse {
   readonly body?: unknown
@@ -57,6 +58,18 @@ export const fakeKeychain = (raw?: string, failure = false) => {
       : Effect.succeed(Option.fromUndefinedOr(raw))
   })
   return { calls, layer: Layer.succeed(Keychain, Keychain.of({ read })) }
+}
+
+/** Stands in for the `cursor-access-token` Keychain item without an OS process. */
+export const fakeCursorKeychain = (raw?: string, failure = false) => {
+  const calls = { count: 0 }
+  const read = Effect.suspend(() => {
+    calls.count++
+    return failure
+      ? Effect.fail(new ReadError({ reason: "unreachable", detail: "Keychain unavailable" }))
+      : Effect.succeed(Option.fromUndefinedOr(raw))
+  })
+  return { calls, layer: Layer.succeed(CursorKeychain, CursorKeychain.of({ read })) }
 }
 
 /** Only supplied files can be read. No file can be written. */
