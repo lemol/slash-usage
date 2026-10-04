@@ -48,7 +48,17 @@ export {
   readMuse,
 } from "./muse.ts"
 export { OpenAI, OpenAICredential } from "./openai.ts"
-export { OpenCodeAuthStore, OpenCodeGoUsage } from "./opencode.ts"
+export {
+  discoverOpenCode,
+  OpenCodeAuthStore,
+  type OpenCodeDiscovery,
+  OpenCodeGoUsage,
+  type OpenCodeOptions,
+  readOpenCode,
+  readOpenCodeAnthropic,
+  readOpenCodeGo,
+  readOpenCodeOpenAI,
+} from "./opencode.ts"
 export {
   discoverPi,
   type PiDiscovery,

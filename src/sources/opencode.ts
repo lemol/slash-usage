@@ -1,5 +1,7 @@
 import {
   Config,
+  DateTime,
+  Duration,
   Effect,
   FileSystem,
   Option,
@@ -9,9 +11,17 @@ import {
   Schema,
   SchemaIssue,
 } from "effect"
-import { ReadError, type Source } from "../domain/index.ts"
-import type { AnthropicCredential } from "./anthropic.ts"
-import type { OpenAICredential } from "./openai.ts"
+import { HttpClient, HttpClientRequest } from "effect/http"
+import {
+  makeAccountId,
+  ReadError,
+  type Snapshot,
+  type Source,
+  usedRatio,
+  type Window,
+} from "../domain/index.ts"
+import { Anthropic, type AnthropicCredential } from "./anthropic.ts"
+import { OpenAI, type OpenAICredential } from "./openai.ts"
 
 /**
  * Draft decode of `GET https://opencode.ai/zen/go/v1/usage` from the task 15
@@ -123,7 +133,26 @@ const safeFields = new Set([
   "expires",
   "metadata",
   "accountID",
+  "usage",
+  "rolling",
+  "weekly",
+  "monthly",
+  "status",
+  "percent",
+  "resetsAt",
 ])
+
+const seconds = Schema.decodeUnknownOption(
+  Schema.NumberFromString.pipe(Schema.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0))),
+)
+const instant = Schema.decodeUnknownOption(Schema.DateTimeUtcFromString)
+const httpDate = Schema.decodeUnknownOption(
+  Schema.String.check(
+    Schema.isPattern(
+      /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/,
+    ),
+  ),
+)
 
 const shapeError = (where: string, error: Schema.SchemaError): ReadError =>
   new ReadError({
@@ -272,4 +301,202 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
     ...(openai !== undefined && { openai }),
     unsupported,
   } satisfies OpenCodeDiscovery
+})
+
+/** One OpenCode Go quota pool read via Bearer GET. */
+export const readOpenCodeGo = Effect.fnUntraced(
+  function* (discovery: OpenCodeDiscovery) {
+    if (discovery.go === undefined) {
+      return yield* new ReadError({
+        reason: "no-credential",
+        detail: "OpenCode discovery has no Go key",
+      })
+    }
+    const client = yield* HttpClient.HttpClient
+    const request = HttpClientRequest.get("https://opencode.ai/zen/go/v1/usage").pipe(
+      HttpClientRequest.bearerToken(discovery.go),
+      HttpClientRequest.acceptJson,
+    )
+    const response = yield* client.execute(request).pipe(
+      Effect.mapError(
+        () =>
+          new ReadError({
+            reason: "unreachable",
+            detail: "OpenCode Go usage request failed",
+          }),
+      ),
+    )
+
+    if (response.status === 429) {
+      const raw = response.headers["retry-after"]?.trim()
+      const now = yield* DateTime.now
+      const delay =
+        raw === undefined
+          ? Option.none<Duration.Duration>()
+          : Option.match(seconds(raw), {
+              onSome: (value) => Option.some(Duration.seconds(value)),
+              onNone: () =>
+                Option.map(Option.flatMap(httpDate(raw), instant), (at) =>
+                  Duration.millis(
+                    Math.max(0, DateTime.toEpochMillis(at) - DateTime.toEpochMillis(now)),
+                  ),
+                ),
+            })
+      return yield* new ReadError({
+        reason: "rate-limited",
+        detail: "OpenCode Go usage returned HTTP 429",
+        ...(Option.isSome(delay) && { retryAfter: delay.value }),
+      })
+    }
+    if (response.status === 401) {
+      return yield* new ReadError({
+        reason: "auth-expired",
+        detail: "OpenCode Go usage rejected the token",
+      })
+    }
+    if (response.status === 403) {
+      return yield* new ReadError({
+        reason: "unsupported-plan",
+        detail: "OpenCode Go usage access is forbidden",
+      })
+    }
+    if (response.status < 200 || response.status >= 300) {
+      return yield* new ReadError({
+        reason: "unreachable",
+        detail: `OpenCode Go usage returned HTTP ${response.status}`,
+      })
+    }
+
+    const json = yield* response.json.pipe(
+      Effect.mapError(
+        () =>
+          new ReadError({
+            reason: "shape-changed",
+            detail: "OpenCode Go usage did not return readable JSON",
+          }),
+      ),
+    )
+
+    const body = yield* Schema.decodeUnknownEffect(OpenCodeGoUsage)(json).pipe(
+      Effect.mapError((error) => shapeError("OpenCode Go usage", error)),
+    )
+
+    const windows: Window[] = []
+    const usageData = body.usage
+    if (usageData) {
+      const spans: ReadonlyArray<readonly [keyof typeof usageData, Window["span"]]> = [
+        ["rolling", "5h"],
+        ["weekly", "week"],
+        ["monthly", "month"],
+      ]
+      for (const [key, span] of spans) {
+        const w = usageData[key]
+        if (w && w.percent !== undefined) {
+          const ratio = usedRatio(w.percent, "percent")
+          let resetsAt: DateTime.Utc | undefined
+          if (w.resetsAt !== undefined) {
+            resetsAt = yield* Schema.decodeUnknownEffect(Schema.DateTimeUtcFromString)(
+              w.resetsAt,
+            ).pipe(Effect.mapError((error) => shapeError("OpenCode Go usage resetsAt", error)))
+          }
+          windows.push({
+            span,
+            usedRatio: ratio,
+            ...(resetsAt !== undefined && { resetsAt }),
+          })
+        }
+      }
+    }
+
+    if (windows.length === 0) {
+      return yield* new ReadError({
+        reason: "unsupported-plan",
+        detail: "OpenCode Go reported no quota windows",
+      })
+    }
+
+    return {
+      _tag: "Snapshot",
+      account: {
+        id: makeAccountId("opencode", discovery.source.dataDir),
+        sources: [discovery.source],
+      },
+      windows,
+      observedAt: yield* DateTime.now,
+      via: "endpoint",
+      stale: false,
+    } satisfies Snapshot
+  },
+  Effect.timeout("15 seconds"),
+  Effect.catchTag("TimeoutError", () =>
+    Effect.fail(
+      new ReadError({
+        reason: "unreachable",
+        detail: "OpenCode Go usage request timed out",
+      }),
+    ),
+  ),
+)
+
+/** One OpenCode login through the Anthropic endpoint fetcher. */
+export const readOpenCodeAnthropic = Effect.fnUntraced(function* (discovery: OpenCodeDiscovery) {
+  if (discovery.anthropic === undefined) {
+    return yield* new ReadError({
+      reason: "no-credential",
+      detail: "OpenCode store has no Anthropic login",
+    })
+  }
+  const provider = yield* Anthropic
+  const account = yield* provider.resolve(discovery.anthropic, discovery.source)
+  return yield* provider.read(account, discovery.anthropic)
+})
+
+/** One OpenCode login through the OpenAI endpoint fetcher. */
+export const readOpenCodeOpenAI = Effect.fnUntraced(function* (discovery: OpenCodeDiscovery) {
+  if (discovery.openai === undefined) {
+    return yield* new ReadError({
+      reason: "no-credential",
+      detail: "OpenCode store has no ChatGPT login",
+    })
+  }
+  const provider = yield* OpenAI
+  const account = yield* provider.resolve(discovery.openai, discovery.source)
+  return yield* provider.read(account, discovery.openai)
+})
+
+/**
+ * Reads OpenCode Go usage and every routed provider login.
+ * A failing login does not hide the others; with no successful read the first
+ * failure is reported, or `no-credential` when the store holds no supported login.
+ */
+export const readOpenCode = Effect.fnUntraced(function* (options?: OpenCodeOptions) {
+  const discovery = yield* discoverOpenCode(options)
+  const snapshots: Snapshot[] = []
+  const failures: ReadError[] = []
+
+  if (discovery.go !== undefined) {
+    const result = yield* Effect.result(readOpenCodeGo(discovery))
+    if (result._tag === "Success") snapshots.push(result.success)
+    else failures.push(result.failure)
+  }
+  if (discovery.anthropic !== undefined) {
+    const result = yield* Effect.result(readOpenCodeAnthropic(discovery))
+    if (result._tag === "Success") snapshots.push(result.success)
+    else failures.push(result.failure)
+  }
+  if (discovery.openai !== undefined) {
+    const result = yield* Effect.result(readOpenCodeOpenAI(discovery))
+    if (result._tag === "Success") snapshots.push(result.success)
+    else failures.push(result.failure)
+  }
+
+  const firstFailure = failures[0]
+  if (snapshots.length === 0 && firstFailure !== undefined) return yield* firstFailure
+  if (snapshots.length === 0) {
+    return yield* new ReadError({
+      reason: "no-credential",
+      detail: "OpenCode store has no supported subscription login",
+    })
+  }
+  return snapshots
 })
