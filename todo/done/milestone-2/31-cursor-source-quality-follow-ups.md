@@ -19,6 +19,18 @@ Fixed and `bun run check` passes. Touches `src/sources/cursor.ts` only; no `READ
 
 ## Comments
 
+### @lemol at 2026-10-04 15:19:03 +00:00
+
+Control review of 31 (loop 01M42NZEFYKZDXW494X9C662NS, review 10, landed 7945149, closed 48dce4c): approved, no follow-up filed.
+
+Walked the implementer commit against the task, the one item DONE on landed main: cursor.ts:28-32 reworded from "Draft decode ... Task 19 grows this into the full source" to completed state ("Cursor source: discovery, identity, endpoint fetch and window mapping for GET https://cursor.com/api/usage-summary, decoded from the task 13 spike recorded 2026-10-04 ... ./testing/cursor-usage-summary.json (billing dates shifted, no token, email or id in the shape)"). Sentence skeleton matches the task-26 muse.ts and task-29 antigravity.ts pattern; all six provenance facts present (endpoint, task 13 spike, recorded 2026-10-04, fixture path, billing-date shifting at lines 28-32, percentage units at untouched line 36). Lines 33-36 appear as unchanged context in the diff (git show 7945149 --unified=10).
+
+Fresh evidence on landed main: `bun run check` => 340 pass / 0 fail (20 files, 948 expect calls), exit 0. `git grep -F 'grows this into' -- src/ test/ docs/ scripts/` 0 hits (exit 1); `git grep -F 'Task 19 grows' -- src/ test/ docs/ scripts/` 0 hits (exit 1); remaining hits are todo/ history only. `git show 7945149 --stat`: 1 file (src/sources/cursor.ts, 5+/5-); no README/index/src/usage change. Out of scope honored: `Draft decode` survives exactly at src/sources/cursor.ts:87, src/sources/opencode.ts:27,59 (grep-verified). Comment-only, zero behavior change; review#1 approved 5/5 with no findings, gate passed on the branch commit.
+
+No defects found, so no task filed. Live run 22 (branch nzila/01M43PY2HD64TZ8DGV2M30947A, at review#1) touches src/usage/Usage.ts, src/usage/Usage.test.ts, src/domain/Account.test.ts, src/sources/testing.ts, test/live/usage.live.test.ts — no shared file with this landing.
+
+Next: none (only open task 22 is held by the live run; empty set is disjoint). Free slots: 1/1 left free, loop running.
+
 ### @nzila at 2026-10-04 15:16:55 +00:00
 
 Done: Done: slash-usage:31 Cursor source quality follow-ups
