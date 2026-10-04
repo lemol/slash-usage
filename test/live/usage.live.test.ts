@@ -124,14 +124,29 @@ const openCodeDataDir = (): string => {
   return join(home, ".local", "share", "opencode")
 }
 
+// Only an `opencode-go` (or zen `opencode`) api-key entry, or the env key,
+// yields an `opencode:` reading (src/sources/opencode.ts builds `go` from
+// exactly those). The `anthropic` and `openai` entries feed the Anthropic and
+// OpenAI readers under other account prefixes, so they are not evidence here.
 const openCodeLoggedIn = (): boolean => {
   if ((process.env.OPENCODE_GO_API_KEY ?? "") !== "") return true
-  if ((process.env.OPENCODE_AUTH_CONTENT ?? "") !== "") return true
-  const store = readJson(join(openCodeDataDir(), "auth.json")) as
-    | Record<string, unknown>
-    | undefined
-  if (store === undefined) return false
-  return ["opencode", "opencode-go", "anthropic", "openai"].some((key) => store[key] != null)
+  const authContent = process.env.OPENCODE_AUTH_CONTENT ?? ""
+  let store: unknown
+  if (authContent !== "") {
+    try {
+      store = JSON.parse(authContent)
+    } catch {
+      return false
+    }
+  } else {
+    store = readJson(join(openCodeDataDir(), "auth.json"))
+  }
+  if (typeof store !== "object" || store === null) return false
+  const entries = store as Record<string, unknown>
+  return ["opencode-go", "opencode"].some((name) => {
+    const entry = entries[name] as { type?: unknown; key?: unknown } | null | undefined
+    return entry?.type === "api" && typeof entry.key === "string" && entry.key !== ""
+  })
 }
 
 const newHarnessLoginEvidence: Readonly<Record<string, () => boolean>> = {
