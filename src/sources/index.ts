@@ -27,7 +27,14 @@ export {
   readCursor,
   resolveCursor,
 } from "./cursor.ts"
-export { MuseKeyResponse } from "./muse.ts"
+export {
+  discoverMuse,
+  MuseCredential,
+  MuseKeychain,
+  MuseKeyResponse,
+  type MuseLogin,
+  type MuseOptions,
+} from "./muse.ts"
 export { OpenAI, OpenAICredential } from "./openai.ts"
 export { OpenCodeAuthStore, OpenCodeGoUsage } from "./opencode.ts"
 export {

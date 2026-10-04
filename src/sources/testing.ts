@@ -8,7 +8,8 @@ import {
 import { type ChildProcess, ChildProcessSpawner } from "effect/process"
 import { ReadError } from "../domain/index.ts"
 import { Keychain } from "./claude-code.ts"
-import { CursorKeychain } from "./cursor.ts"
+<import { CursorKeychain } from "./cursor.ts"
+import { MuseKeychain } from "./muse.ts"
 
 export interface FakeResponse {
   readonly body?: unknown
@@ -72,6 +73,17 @@ export const fakeCursorKeychain = (raw?: string, failure = false) => {
   return { calls, layer: Layer.succeed(CursorKeychain, CursorKeychain.of({ read })) }
 }
 
+export const fakeMuseKeychain = (raw?: string, failure = false) => {
+  const calls = { count: 0 }
+  const read = Effect.suspend(() => {
+    calls.count++
+    return failure
+      ? Effect.fail(new ReadError({ reason: "unreachable", detail: "Keychain unavailable" }))
+      : Effect.succeed(Option.fromUndefinedOr(raw))
+  })
+  return { calls, layer: Layer.succeed(MuseKeychain, MuseKeychain.of({ read })) }
+}
+
 /** Only supplied files can be read. No file can be written. */
 export const fakeFiles = (files: Record<string, string>, unreadable = false) => {
   const reads: string[] = []
@@ -132,13 +144,15 @@ export const fakeFiles = (files: Record<string, string>, unreadable = false) => 
 }
 
 /** Exercises the real Keychain adapter's command and exit handling without an OS process. */
-export const fakeSecurity = (output: string, exit = 0) => {
+export const fakeSecurity = (output: string, exit = 0, hang = false) => {
   const commands: ChildProcess.Command[] = []
   const released = { count: 0 }
   const stdout = Stream.fromIterable([new TextEncoder().encode(output)])
   const handle = ChildProcessSpawner.makeHandle({
     pid: ChildProcessSpawner.ProcessId(100),
-    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exit)),
+    exitCode: hang
+      ? Effect.flatMap(Effect.never, () => Effect.succeed(ChildProcessSpawner.ExitCode(0)))
+      : Effect.succeed(ChildProcessSpawner.ExitCode(exit)),
     isRunning: Effect.succeed(false),
     kill: () => Effect.void,
     stdin: Sink.drain,
