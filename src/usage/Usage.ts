@@ -108,6 +108,14 @@ export const fallbackAccountId = (provider: Provider, source: Source): AccountId
       return `${provider}:${source._tag}:${source.home}`
     case "pi":
       return `${provider}:${source._tag}:${source.agentDir}`
+    case "muse":
+      return `${provider}:${source._tag}:${source.configDir}`
+    case "cursor":
+      return `${provider}:${source._tag}:${source.userDir}`
+    case "antigravity":
+      return `${provider}:${source._tag}:${source.geminiDir}`
+    case "opencode":
+      return `${provider}:${source._tag}:${source.dataDir}`
   }
 }
 

@@ -27,7 +27,7 @@ import { fakeAppServer, fakeHttp, fakeKeychain } from "../sources/testing.ts"
 import { fromClaudeStatusline } from "./passive.ts"
 import statusline from "./testing/claude-statusline.json"
 import { testLayer, type UsageFakes } from "./testing.ts"
-import { applyConfig, Usage } from "./Usage.ts"
+import { applyConfig, fallbackAccountId, Usage } from "./Usage.ts"
 
 const start = "2026-10-03T04:00:00Z"
 
@@ -718,5 +718,18 @@ describe("live wiring", () => {
           "pi",
         ])
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+  })
+})
+
+describe("fallbackAccountId", () => {
+  test("names the login location per new source", () => {
+    expect(fallbackAccountId("muse", { _tag: "muse", configDir: "/c" })).toBe("muse:muse:/c")
+    expect(fallbackAccountId("cursor", { _tag: "cursor", userDir: "/u" })).toBe("cursor:cursor:/u")
+    expect(fallbackAccountId("google-antigravity", { _tag: "antigravity", geminiDir: "/g" })).toBe(
+      "google-antigravity:antigravity:/g",
+    )
+    expect(fallbackAccountId("opencode", { _tag: "opencode", dataDir: "/d" })).toBe(
+      "opencode:opencode:/d",
+    )
   })
 })

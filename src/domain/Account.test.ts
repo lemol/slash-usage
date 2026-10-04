@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
-import { AccountId, makeAccountId, mergeAccounts, providerOf, type Sighting } from "./Account.ts"
+import {
+  Account,
+  AccountId,
+  makeAccountId,
+  mergeAccounts,
+  providerOf,
+  type Sighting,
+  Source,
+} from "./Account.ts"
 
 describe("AccountId", () => {
   test("is the provider and a stable id", () => {
@@ -11,7 +19,7 @@ describe("AccountId", () => {
 
   test("decodes only for a known provider and a non-empty id", () => {
     expect(Schema.decodeUnknownSync(AccountId)("anthropic:org-1")).toBe("anthropic:org-1")
-    expect(() => Schema.decodeUnknownSync(AccountId)("cursor:x")).toThrow()
+    expect(() => Schema.decodeUnknownSync(AccountId)("copilot:x")).toThrow()
     expect(() => Schema.decodeUnknownSync(AccountId)("openai:")).toThrow()
   })
 })
@@ -63,5 +71,67 @@ describe("mergeAccounts", () => {
       { id: chatgpt, source: { _tag: "codex", home: "/a" } },
     ])
     expect(account?.sources).toEqual([{ _tag: "codex", home: "/a" }])
+  })
+})
+
+describe("new providers and sources", () => {
+  const chatgpt = makeAccountId("openai", "acct-1")
+
+  test("every new provider id decodes and round-trips through JSON", () => {
+    for (const provider of ["opencode", "google-antigravity", "cursor", "muse"] as const) {
+      const id = makeAccountId(provider, "acct-1")
+      expect(providerOf(id)).toBe(provider)
+      expect(Schema.decodeUnknownSync(AccountId)(id)).toBe(id)
+      expect(Schema.decodeUnknownSync(AccountId)(Schema.encodeSync(AccountId)(id))).toBe(id)
+    }
+  })
+
+  test("every new source round-trips through JSON", () => {
+    const sources = [
+      { _tag: "muse", configDir: "/home/me/.config/muse" },
+      { _tag: "cursor", userDir: "/home/me/.cursor" },
+      { _tag: "antigravity", geminiDir: "/home/me/.gemini" },
+      { _tag: "opencode", dataDir: "/home/me/.local/share/opencode" },
+    ] as const
+    for (const source of sources) {
+      const json = Schema.encodeSync(Source)(source)
+      expect(Schema.decodeUnknownSync(Source)(JSON.parse(JSON.stringify(json)))).toEqual(source)
+    }
+    const account = {
+      id: makeAccountId("cursor", "sub-1"),
+      sources: [{ _tag: "cursor", userDir: "/home/me/.cursor" }],
+    } as const
+    const json = Schema.encodeSync(Account)(account)
+    expect(Schema.decodeUnknownSync(Account)(JSON.parse(JSON.stringify(json)))).toEqual(account)
+  })
+
+  test("merges a pi login with an OpenCode login on the same ChatGPT account", () => {
+    const sightings: Sighting[] = [
+      { id: chatgpt, source: { _tag: "pi", agentDir: "/home/me/.pi/agent" } },
+      {
+        id: chatgpt,
+        source: { _tag: "opencode", dataDir: "/home/me/.local/share/opencode" },
+        plan: "pro",
+      },
+    ]
+    expect(mergeAccounts(sightings)).toEqual([
+      {
+        id: chatgpt,
+        plan: "pro",
+        sources: [
+          { _tag: "pi", agentDir: "/home/me/.pi/agent" },
+          { _tag: "opencode", dataDir: "/home/me/.local/share/opencode" },
+        ],
+      },
+    ])
+  })
+
+  test("lists a new source once when it is seen twice", () => {
+    const id = makeAccountId("cursor", "sub-1")
+    const [account] = mergeAccounts([
+      { id, source: { _tag: "cursor", userDir: "/u" } },
+      { id, source: { _tag: "cursor", userDir: "/u" } },
+    ])
+    expect(account?.sources).toEqual([{ _tag: "cursor", userDir: "/u" }])
   })
 })

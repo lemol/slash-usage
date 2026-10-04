@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { DateTime } from "effect"
 import { makeAccountId, ReadError, type Reading } from "../domain/index.ts"
-import { formatSources, formatTable, readingsJson } from "./format.ts"
+import { formatSources, formatTable, locationOf, readingsJson } from "./format.ts"
 
 const now = DateTime.makeUnsafe("2026-10-03T04:00:00Z")
 
@@ -182,5 +182,14 @@ describe("readingsJson", () => {
     const parsed = JSON.parse(readingsJson([unknown])) as Array<Record<string, unknown>>
     expect(parsed).toHaveLength(1)
     expect(parsed[0]).toMatchObject({ _tag: "Unknown", reason: "auth-expired" })
+  })
+})
+
+describe("locationOf", () => {
+  test("reads the location field of every new source", () => {
+    expect(locationOf({ _tag: "muse", configDir: "/c" })).toBe("/c")
+    expect(locationOf({ _tag: "cursor", userDir: "/u" })).toBe("/u")
+    expect(locationOf({ _tag: "antigravity", geminiDir: "/g" })).toBe("/g")
+    expect(locationOf({ _tag: "opencode", dataDir: "/d" })).toBe("/d")
   })
 })

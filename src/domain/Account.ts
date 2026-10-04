@@ -1,7 +1,14 @@
 import { Schema } from "effect"
 
 /** Who owns a quota. */
-export const Provider = Schema.Literals(["anthropic", "openai"])
+export const Provider = Schema.Literals([
+  "anthropic",
+  "openai",
+  "opencode",
+  "google-antigravity",
+  "cursor",
+  "muse",
+])
 export type Provider = typeof Provider.Type
 
 /** `<provider>:<stable id>`: the Claude organisation id, the ChatGPT `account_id`. */
@@ -17,6 +24,10 @@ export const Source = Schema.Union([
   Schema.TaggedStruct("claude-code", { configDir: Schema.String }),
   Schema.TaggedStruct("codex", { home: Schema.String }),
   Schema.TaggedStruct("pi", { agentDir: Schema.String }),
+  Schema.TaggedStruct("muse", { configDir: Schema.String }),
+  Schema.TaggedStruct("cursor", { userDir: Schema.String }),
+  Schema.TaggedStruct("antigravity", { geminiDir: Schema.String }),
+  Schema.TaggedStruct("opencode", { dataDir: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("_tag"))
 export type Source = typeof Source.Type
 
@@ -28,6 +39,14 @@ const sourceKey = (source: Source): string => {
       return `codex:${source.home}`
     case "pi":
       return `pi:${source.agentDir}`
+    case "muse":
+      return `muse:${source.configDir}`
+    case "cursor":
+      return `cursor:${source.userDir}`
+    case "antigravity":
+      return `antigravity:${source.geminiDir}`
+    case "opencode":
+      return `opencode:${source.dataDir}`
   }
 }
 

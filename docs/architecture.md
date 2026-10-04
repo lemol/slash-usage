@@ -38,8 +38,8 @@ dashboards can show it, and a person can just run `slash-usage`.
 
 `domain` is pure: it imports only `effect`. Time arrives as an argument.
 
-- **Provider.** Who owns a quota: `anthropic`, `openai` (ChatGPT/Codex);
-  later `opencode`, `google-antigravity`, `cursor`, `muse`.
+- **Provider.** Who owns a quota: `anthropic`, `openai` (ChatGPT/Codex),
+  `opencode`, `google-antigravity`, `cursor`, `muse`.
 - **Account.** One quota pool at a provider.
   `AccountId = <provider>:<stable id>`: the Claude profile/organisation id,
   the ChatGPT `account_id`. It carries an optional person-given `name`, the
@@ -47,7 +47,9 @@ dashboards can show it, and a person can just run `slash-usage`.
   sources that saw it. Two logins to different accounts of one provider are
   two accounts.
 - **Source.** One place a credential or a signal lives:
-  `claude-code(configDir)`, `codex(home)`, `pi(agentDir)`. A source
+  `claude-code(configDir)`, `codex(home)`, `pi(agentDir)`,
+  `muse(configDir)`, `cursor(userDir)`, `antigravity(geminiDir)`,
+  `opencode(dataDir)`. A source
   *discovers* credentials; each resolves to an `AccountId`; credentials that
   resolve to the same id merge into one account.
 - **Window.** One quota window, normalised:

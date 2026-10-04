@@ -29,6 +29,14 @@ export const locationOf = (source: Source): string => {
       return source.home
     case "pi":
       return source.agentDir
+    case "muse":
+      return source.configDir
+    case "cursor":
+      return source.userDir
+    case "antigravity":
+      return source.geminiDir
+    case "opencode":
+      return source.dataDir
   }
 }
 
