@@ -216,7 +216,8 @@ const editorQuery = "SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessT
 
 /**
  * Reads the editor session from `state.vscdb` through a read-only `sqlite3`
- * subprocess. The stored value is a JSON string; anything else skips the leg.
+ * subprocess. The stored value is a JSON string on newer stores and a raw
+ * JWT on older ones; either decodes to a leg, anything else skips it.
  * Never touches `cursorAuth/refreshToken`.
  */
 const readEditorCredential = Effect.fnUntraced(function* (userDir: string) {
@@ -233,8 +234,7 @@ const readEditorCredential = Effect.fnUntraced(function* (userDir: string) {
     const exit = yield* handle.exitCode
     if (exit !== 0) return Option.none<CursorCredential>()
     const raw = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.String))(output.trim())
-    if (Option.isNone(raw)) return Option.none<CursorCredential>()
-    return decodeCursorToken(raw.value)
+    return decodeCursorToken(Option.isSome(raw) ? raw.value : output)
   }).pipe(Effect.scoped, Effect.timeout("5 seconds"))
 })
 

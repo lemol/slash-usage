@@ -107,6 +107,14 @@ describe("Cursor discovery", () => {
     expect(d.editor).toBeUndefined()
     expect(d.cli?.sub).toBe(sub)
   })
+  test("accepts a raw unquoted JWT editor value", async () => {
+    const d = await run(discoverCursor({ userDir: "/u" }), {
+      sqlite: fakeSecurity(jwt(sub)),
+      keychain: fakeCursorKeychain(),
+    })
+    expect(d.editor?.sub).toBe(sub)
+    expect(d.cli).toBeUndefined()
+  })
 })
 
 describe("cursor usage summary", () => {
@@ -264,5 +272,51 @@ describe("Cursor endpoint", () => {
       _tag: "Failure",
       failure: { reason: "rate-limited", retryAfter: Duration.seconds(30) },
     })
+  })
+  test("falls back to an unscoped month window from totalPercentUsed", async () => {
+    const body = {
+      ...summary,
+      individualUsage: {
+        plan: { totalPercentUsed: 42 },
+        onDemand: summary.individualUsage.onDemand,
+      },
+    }
+    const http = fakeHttp([{ body }, { status: 500 }])
+    const snapshot = await run(readCursor({ userDir: "/u" }), {
+      http,
+      sqlite: fakeSecurity(JSON.stringify(token)),
+    })
+    expect(snapshot.windows).toEqual([{ span: "month", usedRatio: 0.42, resetsAt: reset }])
+  })
+  test("a forbidden summary is unsupported-plan", async () => {
+    const result = await run(Effect.result(readCursor({ userDir: "/u" })), {
+      http: fakeHttp([{ status: 403 }]),
+      sqlite: fakeSecurity(JSON.stringify(token)),
+    })
+    expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unsupported-plan" } })
+  })
+  test("an IMF retry-after becomes the back-off delay", async () => {
+    const result = await run(Effect.result(readCursor({ userDir: "/u" })), {
+      http: fakeHttp([
+        { status: 429, headers: { "retry-after": "Sat, 03 Oct 2026 04:01:00 GMT" } },
+      ]),
+      sqlite: fakeSecurity(JSON.stringify(token)),
+    })
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: { reason: "rate-limited", retryAfter: Duration.seconds(60) },
+    })
+  })
+  test("two valid tokens read as the editor account", async () => {
+    const cli = jwt("auth0|user2")
+    const http = fakeHttp([{ body: summary }, { body: sand }])
+    const snapshot = await run(readCursor({ userDir: "/u" }), {
+      http,
+      sqlite: fakeSecurity(JSON.stringify(token)),
+      keychain: fakeCursorKeychain(cli),
+    })
+    expect(snapshot.account.id).toBe("cursor:auth0|user1")
+    expect(http.requests).toHaveLength(2)
+    expect(http.requests[0]?.headers.cookie).toBe(cookie)
   })
 })
