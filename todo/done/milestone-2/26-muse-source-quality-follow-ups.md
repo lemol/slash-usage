@@ -20,6 +20,18 @@ All four fixed and `bun run check` passes.
 
 ## Comments
 
+### @lemol at 2026-10-04 15:11:59 +00:00
+
+Control review of 26 (loop 01M42NZEFYKZDXW494X9C662NS, review 9, landed ae4237c + 2dd1ae1, closed ca95646): approved, one follow-up filed as 31.
+
+Walked both implementer commits against the task, all four items DONE on landed main: (1) README stray `<` before discoverCursor gone — `git grep -F '<`discoverCursor' src/ test/` has 0 hits, line 99 reads `` `discoverCursor({ userDir? })` ``. (2) muse.ts header reworded to completed state ("Muse source: discovery, identity, endpoint fetch and window mapping ... task 12 spike ... ./testing/muse-key.json"), all provenance facts kept, antigravity pattern matched; `Task 18 grows` has 0 hits in src/test. (3) muse.ts:150 `shapeError` module-private; `export const shapeError` survives only in anthropic.ts:59 and openai.ts:95, both with confirmed cross-file importers (claude-code.ts:4, codex.ts:24); every muse.ts use is in-file and index.ts:49 re-exports no shapeError. (4) README line 3 names all 7 sources with `opencode`, line 12 prose names Muse + OpenCode sources with range (tasks 04–06, 18–21).
+
+Fresh evidence on landed main: `bun run check` => 340 pass / 0 fail (20 files), exit 0. review#1's opencode-conditional finding holds fixed by 2dd1ae1; review#2 approved 5/5 with no new findings.
+
+Filed 31 (Cursor source quality follow-ups): cursor.ts:28-32 still says "Draft decode ... Task 19 grows this into the full source" — this IS task 19, the exact class 26 fixed for muse. Comment-only, cursor.ts only. Disjoint from live run 22 (worktree touches Account.test.ts, Usage.test.ts, Usage.ts, usage.live.test.ts only — read-only overlap check, no shared files). Schema-level `Draft decode` notes (cursor.ts:87, opencode.ts:27,59) deliberately left: no false forward reference, they describe recorded fixtures.
+
+Next: 31 (ready, held by no live run, disjoint from 22). Free slots: 1/1.
+
 ### @nzila at 2026-10-04 15:09:54 +00:00
 
 Done: Review follow-up addressed (commit 1fcabaa):
