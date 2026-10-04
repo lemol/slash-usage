@@ -395,7 +395,7 @@ EOF
 ## Verification (for `do`; this stage did not run lint, typecheck, or `bun run check`)
 
 - Focused: `bun test src/sources/opencode.test.ts`. Observed at base `ecaa6e7`: `2 pass`, `0 fail`, `Ran 2 tests across 1 file.`
-- Known-bad (observed): `bun -e 'import { discoverOpenCode } from "./src/sources/opencode.ts"'` → `SyntaxError: Export named 'discoverOpenCode' not found in module '…/src/sources/opencode.ts'.`, exit 1. Decoding the usage fixture with `percent: Schema.String` → `SchemaError(Expected string`.
+- Known-bad (observed): `bun -e 'import { discoverOpenCode } from "./src/sources/opencode.ts"; console.log(typeof discoverOpenCode)'` → `SyntaxError: Export named 'discoverOpenCode' not found in module '…/src/sources/opencode.ts'.`, exit 1 (the bare import without use prints nothing and exits 0 — the unused import is optimized away, so the use is required). Decoding the usage fixture with `percent: Schema.String` → `SchemaError(Expected string`.
 - `do` runs to completion, separately: `bun run lint`, then `bun run typecheck` (both unobserved here), then the focused command. Do not run `bun run check`. `do`'s report lists the `src/` and `test/` search for `OpenCodeGoUsage`, `OpenCodeAuthStore`, `OPENCODE_GO_API_KEY`, `opencode-go`, and `discoverOpenCode`, and every suite that search names. At base that search hits `src/sources/opencode.ts`, `opencode.test.ts`, `index.ts`, `testing/README.md` only (`test/` has no matches; `OPENCODE_GO_API_KEY` and `discoverOpenCode` are absent).
 
 ## Load-bearing claims (command → observed output)

@@ -163,8 +163,9 @@ when it delivers: the recorded shape, the identity field, the token location
   field per source. `sourceKey`, `fallbackAccountId` and the merge in
   `mergeAccounts` extend mechanically.
 - Window classification and `usedRatio` are unchanged. A Cursor calendar month
-  classifies as `month`; OpenCode dollar percentages normalise to `usedRatio`
-  like any percent; Antigravity `remaining_fraction` inverts to
+   classifies as `month`; OpenCode percent windows (shares of the plan cap,
+   not dollar amounts) normalise to `usedRatio`
+   like any percent; Antigravity `remaining_fraction` inverts to
   `1 - remaining` at the edge, so the domain never sees a remaining value.
 
 ## 2. Sources

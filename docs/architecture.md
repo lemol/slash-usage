@@ -129,8 +129,9 @@ each harness's default locations and its documented environment overrides
    passive observation and the CLI; the `claude-code`, `codex` and `pi`
    sources. Done when pi's Codex login and Codex CLI read as one account.
    [Spec](specs/milestone-1.md).
-2. **The rest of the harnesses.** OpenCode (the Go subscription's per-model
-   5h/week/month dollar windows, and OpenCode's provider logins as a source),
+2. **The rest of the harnesses.** OpenCode (the Go subscription's three
+    account-level percent windows — 5h/week/month `usedRatio`s with resets
+    and no dollar amounts — and OpenCode's provider logins as a source),
    Antigravity (`agy -p /usage --output-format json`, the cloudcode quota
    summary), Cursor (`cursor.com/api/usage-summary`, a monthly cycle), and
    muse, which starts with a spike: nothing yet says where muse exposes its

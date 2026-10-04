@@ -26,8 +26,8 @@ import { OpenAI, type OpenAICredential } from "./openai.ts"
 /**
  * Draft decode of `GET https://opencode.ai/zen/go/v1/usage` from the task 15
  * spike, recorded 2026-10-04 against a logged-in machine. The scrubbed
- * response lives in `./testing/opencode-go-usage.json`. Task 21 grows this
- * into the full source: discovery, identity, endpoint fetch and window mapping.
+ * response lives in `./testing/opencode-go-usage.json`. The full source adds
+ * discovery, identity, endpoint fetch and window mapping below.
  *
  * The response carries only the three percent windows: `rolling` (5h),
  * `weekly` (calendar week, Monday 00:00Z) and `monthly` (30-day cycle, not a
@@ -201,6 +201,20 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
   const authContent = yield* Config.option(Config.NonEmptyString("OPENCODE_AUTH_CONTENT")).pipe(
     Effect.orElseSucceed(() => Option.none<string>()),
   )
+  const envGoKey = yield* Config.option(Config.NonEmptyString("OPENCODE_GO_API_KEY")).pipe(
+    Effect.orElseSucceed(() => Option.none<string>()),
+  )
+  // Env-first Go discovery: the env key is an independent credential. When it
+  // is set, a broken store (unreadable, corrupt, or one malformed provider
+  // login) still yields the Go account; the bad store/login stays diagnosable
+  // through a discovery without the env key, which keeps failing. Without the
+  // env key every failure below stays coupled so provider errors are not
+  // silently skipped.
+  const goOnly = (go: Redacted.Redacted): OpenCodeDiscovery => ({
+    source,
+    go,
+    unsupported: [],
+  })
   const authPath = path.join(dataDir, "auth.json")
   let raw: string
   let authAbsent = false
@@ -215,6 +229,8 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
       if (error.reason._tag === "NotFound") {
         authAbsent = true
         raw = "{}"
+      } else if (Option.isSome(envGoKey)) {
+        return goOnly(Redacted.make(envGoKey.value))
       } else {
         return yield* new ReadError({
           reason: "unreachable",
@@ -226,13 +242,16 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
     }
   }
 
-  const store = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(OpenCodeStore))(raw).pipe(
-    Effect.mapError((error) => shapeError("OpenCode credential store", error)),
+  const storeResult = yield* Effect.result(
+    Schema.decodeUnknownEffect(Schema.fromJsonString(OpenCodeStore))(raw),
   )
-
-  const envGoKey = yield* Config.option(Config.NonEmptyString("OPENCODE_GO_API_KEY")).pipe(
-    Effect.orElseSucceed(() => Option.none<string>()),
-  )
+  if (storeResult._tag === "Failure") {
+    if (Option.isSome(envGoKey)) {
+      return goOnly(Redacted.make(envGoKey.value))
+    }
+    return yield* shapeError("OpenCode credential store", storeResult.failure)
+  }
+  const store = storeResult.success
 
   let go: Redacted.Redacted | undefined
   if (Option.isSome(envGoKey)) {
@@ -262,13 +281,20 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
     if (Predicate.hasProperty(rawAnthropic, "type") && rawAnthropic.type === "api") {
       // Ignored
     } else {
-      const entry = yield* Schema.decodeUnknownEffect(OpenCodeAnthropicOAuthEntry)(
-        rawAnthropic,
-      ).pipe(Effect.mapError((error) => shapeError("OpenCode anthropic login", error)))
-      anthropic = {
-        accessToken: Redacted.make(entry.access),
-        expiresAt: entry.expires,
-        scopes: [...piAnthropicScopes],
+      const entryResult = yield* Effect.result(
+        Schema.decodeUnknownEffect(OpenCodeAnthropicOAuthEntry)(rawAnthropic),
+      )
+      if (entryResult._tag === "Failure") {
+        if (Option.isNone(envGoKey)) {
+          return yield* shapeError("OpenCode anthropic login", entryResult.failure)
+        }
+      } else {
+        const entry = entryResult.success
+        anthropic = {
+          accessToken: Redacted.make(entry.access),
+          expiresAt: entry.expires,
+          scopes: [...piAnthropicScopes],
+        }
       }
     }
   }
@@ -279,12 +305,19 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
     if (Predicate.hasProperty(rawOpenAI, "type") && rawOpenAI.type === "api") {
       // Ignored
     } else {
-      const entry = yield* Schema.decodeUnknownEffect(OpenCodeOpenAIOAuthEntry)(rawOpenAI).pipe(
-        Effect.mapError((error) => shapeError("OpenCode openai login", error)),
+      const entryResult = yield* Effect.result(
+        Schema.decodeUnknownEffect(OpenCodeOpenAIOAuthEntry)(rawOpenAI),
       )
-      openai = {
-        accessToken: Redacted.make(entry.access),
-        accountId: entry.metadata.accountID,
+      if (entryResult._tag === "Failure") {
+        if (Option.isNone(envGoKey)) {
+          return yield* shapeError("OpenCode openai login", entryResult.failure)
+        }
+      } else {
+        const entry = entryResult.success
+        openai = {
+          accessToken: Redacted.make(entry.access),
+          accountId: entry.metadata.accountID,
+        }
       }
     }
   }

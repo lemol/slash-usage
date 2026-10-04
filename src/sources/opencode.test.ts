@@ -187,16 +187,72 @@ describe("OpenCode discovery", () => {
       files: fakeFiles({}, true),
     }).result
     expect(denied).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
-    const deniedWithKey = await run(Effect.result(discoverOpenCode()), {
-      files: fakeFiles({}, true),
-      env: { HOME: "/home/fake", OPENCODE_GO_API_KEY: "env-go-key" },
-    }).result
-    expect(deniedWithKey).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
     const leaked = await run(Effect.result(discoverOpenCode()), {
       files: fakeFiles({ [authPath]: '{"openai":{"type":"oauth","access":"LEAK-ME"}}' }),
     }).result
     expect(leaked).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
     expect(JSON.stringify(leaked)).not.toContain("LEAK-ME")
+  })
+
+  test("an env Go key survives an unreadable store", async () => {
+    const { result, files } = run(discoverOpenCode(), {
+      files: fakeFiles({}, true),
+      env: { HOME: "/home/fake", OPENCODE_GO_API_KEY: "env-go-key" },
+    })
+    const discovery = await result
+    expect(discovery.go && Redacted.value(discovery.go)).toBe("env-go-key")
+    expect(discovery.anthropic).toBeUndefined()
+    expect(discovery.openai).toBeUndefined()
+    expect(discovery.unsupported).toEqual([])
+    expect(files.reads).toEqual([authPath])
+  })
+
+  test("an env Go key survives a corrupt store while the store still fails without it", async () => {
+    const corrupt = fakeFiles({ [authPath]: "not-json{" })
+    const withKey = await run(discoverOpenCode(), {
+      files: corrupt,
+      env: { HOME: "/home/fake", OPENCODE_GO_API_KEY: "env-go-key" },
+    }).result
+    expect(withKey.go && Redacted.value(withKey.go)).toBe("env-go-key")
+    const withoutKey = await run(Effect.result(discoverOpenCode()), {
+      files: fakeFiles({ [authPath]: "not-json{" }),
+    }).result
+    expect(withoutKey).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
+  })
+
+  test("an env Go key survives a malformed provider login while it still fails without it", async () => {
+    const file = JSON.stringify({
+      openai: {
+        type: "oauth",
+        access: "oc-oai",
+        refresh: "drop-me",
+        metadata: { accountID: "acct-9" },
+      },
+      anthropic: { type: "oauth", access: "oc-claude", refresh: "drop-me" },
+    })
+    const withKey = await run(discoverOpenCode(), {
+      files: fakeFiles({ [authPath]: file }),
+      env: { HOME: "/home/fake", OPENCODE_GO_API_KEY: "env-go-key" },
+    }).result
+    expect(withKey.go && Redacted.value(withKey.go)).toBe("env-go-key")
+    expect(withKey.openai?.accountId).toBe("acct-9")
+    expect(withKey.anthropic).toBeUndefined()
+    const withoutKey = await run(Effect.result(discoverOpenCode()), {
+      files: fakeFiles({ [authPath]: file }),
+    }).result
+    expect(withoutKey).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
+  })
+
+  test("an empty AUTH_CONTENT override counts as unset and reads the file", async () => {
+    const files = fakeFiles({
+      [authPath]: JSON.stringify({ "opencode-go": { type: "api", key: "file-key" } }),
+    })
+    const discovery = await run(discoverOpenCode(), {
+      files,
+      env: { HOME: "/home/fake", OPENCODE_AUTH_CONTENT: "" },
+    }).result
+    expect(discovery.go && Redacted.value(discovery.go)).toBe("file-key")
+    expect(files.reads).toEqual([authPath])
   })
 
   test("routes openai and anthropic oauth, and lists openai-codex", async () => {
