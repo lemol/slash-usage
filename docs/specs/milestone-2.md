@@ -113,9 +113,46 @@ when it delivers: the recorded shape, the identity field, the token location
    expired 2025-07 and tokens are never refreshed. Scrubbed fixture:
    `src/sources/testing/antigravity-usage.json`, decoded by the draft
    `AntigravityUsage` Schema.
-4. **opencode.** Find the OpenCode authentication file; confirm
-   `GET https://opencode.ai/zen/go/v1/usage` returns the three dollar windows;
-   map the provider-login keys in the store onto the existing providers.
+4. **opencode (recorded 2026-10-04, task 15).** The store is
+   `<dataDir>/auth.json`, the location field being `dataDir`:
+   `$XDG_DATA_HOME/opencode`, else `~/.local/share/opencode`, per `opencode
+   debug paths`. An `XDG_DATA_HOME` override moves the data dir and
+   `OPENCODE_AUTH_CONTENT` replaces the store content inline (both confirmed
+   live); `OPENCODE_GO_API_KEY` appears nowhere in the binary and stays a
+   slash-usage-only override. Entries are keyed by provider id with
+   `{type: "oauth", access, refresh, expires}` or `{type: "api", key}`
+   shapes; the recorded store holds `github-copilot` (oauth) and
+   `openrouter`, `opencode`, `ollama`, `nvidia`, `opencode-go` (api). `GET
+   https://opencode.ai/zen/go/v1/usage` with the `opencode-go` Bearer key
+   (the `opencode` key returns the identical pool) answers HTTP 200
+   `application/json` carrying only `usage.rolling`, `usage.weekly` and
+   `usage.monthly`, each with `status` (`"ok"` observed), `percent` in
+   percentage units and ISO `resetsAt`: rolling resets in ~5h, weekly Monday
+   00:00Z (a calendar week), monthly on a 30-day cycle (recorded
+   2026-10-16, not a calendar month). The response carries no identity, plan
+   or dollar amount: dollar caps live per model per plan in the Go docs
+   ($15/$30/$60/Unlimited monthly on Go; 5h 20%, week 50%), so the $12/$30/$60
+   slices are the top-tier Go-plan caps, not endpoint data. A bogus key 401s
+   with `{"type":"error","error":{"type":"AuthError","message":"Unauthorized"}}`;
+   the 403 EntitlementError is unprobed (no unsubscribed key exists here).
+   No rate-limit headers appear on the 200 or the 401; the shared back-off
+   applies unseen. No identity endpoint accepts an API key
+   (`console/api/user` and `console/api/orgs` 401; `zen/go/v1/{user,
+   account, me, subscription, status, limits}` and `zen/v1/user` 404), so the
+   Go account id falls back to the store location and both keys merge into
+   one row. Key map: `openai` (ChatGPT Plus/Pro OAuth, zero-setup) routes
+   through the OpenAI fetcher with identity `metadata.accountID`
+   (`openai-codex` occurs in the binary only inside the
+   `opencode-openai-codex-auth` OAuth redirect marker, never as a store
+   key); an `anthropic` oauth entry routes through the Anthropic fetcher but
+   is expected absent (API key normally; subscription login only via
+   unbundled third-party plugins since 1.3.0); `opencode`/`opencode-go`
+   read Go usage; every other key is listed by `--sources` as unsupported.
+   Neither login was present on the recorded machine, so task 21 decodes
+   both defensively. Scrubbed fixtures:
+   `src/sources/testing/opencode-go-usage.json` and
+   `src/sources/testing/opencode-auth.json`, decoded by the draft
+   `OpenCodeGoUsage` and `OpenCodeAuthStore` Schemas.
 
 ## 1. Domain
 
@@ -190,17 +227,25 @@ when it delivers: the recorded shape, the identity field, the token location
 OpenCode is two things: the Go subscription quota, and OpenCode's provider
 logins as a source. One `opencode` source discovers both.
 
-- **Go discovery:** `OPENCODE_GO_API_KEY` first, then the OpenCode
-  authentication file (§0.4).
+- **Go discovery:** `OPENCODE_GO_API_KEY` first, then `<dataDir>/auth.json`
+  (`$XDG_DATA_HOME/opencode`, else `~/.local/share/opencode`;
+  `OPENCODE_AUTH_CONTENT` replaces the store content, §0.4).
 - **Go endpoint:** `GET https://opencode.ai/zen/go/v1/usage` with the Bearer
-  key. The response carries the three dollar windows ($12 per 5 hours, $30
-  per week, $60 per month); percent yields `usedRatio`, and dollar remaining
-  derives as `limit * (100 - percent) / 100`. A `403 EntitlementError` means
-  no Go subscription and is `Unknown{unsupported-plan}`.
-- **Go identity:** the stable user identifier in the usage response (§0.4).
+  key. The response carries only the three percent windows
+  (rolling/weekly/monthly with `status`, `percent`, `resetsAt`); percent
+  yields `usedRatio`. It carries no dollar amounts, so dollar remaining
+  stays out: the $12/$30/$60 caps are the top-tier Go-plan slices in the
+  docs, and caps vary per model and plan. A 401 `AuthError` means a bad key
+  (`Unknown{auth-expired}`); a 403 EntitlementError (unprobed) means no Go
+  subscription and is `Unknown{unsupported-plan}`.
+- **Go identity:** the endpoint returns no identity, so the account id is the
+  store-location fallback (§0.4). The `opencode` and `opencode-go` keys read
+  the same pool and merge into one account.
 - **Provider logins:** the authentication store is read like pi's: the
-  `anthropic` and `openai-codex` entries route through the existing
-  endpoint fetchers, other keys are listed by `slash-usage --sources` as
+  `openai` entry (ChatGPT OAuth, identity `metadata.accountID`) and an
+  `anthropic` oauth entry route through the existing endpoint fetchers;
+  `anthropic` API-key entries hold no subscription and are ignored for
+  quota. Other keys are listed by `slash-usage --sources` as
   not yet supported and otherwise ignored. Local request-count estimates
   are not vendor truth: missing stays absent.
 - There is no CLI quota command and no files path.
@@ -215,7 +260,7 @@ harness's documented environment override:
 | `muse`       | `configDir` | `MUSE_AUTH_PATH`, `XDG_CONFIG_HOME`        |
 | `cursor`     | `userDir`     | none found (§0.2)                          |
 | `antigravity`| `geminiDir`  | none found (§0.3)                          |
-| `opencode`   | (spike §0.4)| `OPENCODE_GO_API_KEY`                      |
+| `opencode`   | `dataDir`   | `XDG_DATA_HOME`, `OPENCODE_AUTH_CONTENT`, `OPENCODE_GO_API_KEY` (§0.4) |
 
 Account names and hidden flags work for the new account ids unchanged.
 

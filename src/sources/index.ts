@@ -18,6 +18,7 @@ export {
 export { CursorSandUsage, CursorUsageSummary } from "./cursor.ts"
 export { MuseKeyResponse } from "./muse.ts"
 export { OpenAI, OpenAICredential } from "./openai.ts"
+export { OpenCodeAuthStore, OpenCodeGoUsage } from "./opencode.ts"
 export {
   discoverPi,
   type PiDiscovery,

@@ -28,6 +28,11 @@ field replaced with placeholders.
   `agy -p "/usage" --output-format json` (task 14 spike), with two model
   groups, weekly and 5h buckets, zero turns and zero token counters; the
   shape carries no token, email or id.
+- `opencode-go-usage.json`: recorded response from
+  `GET opencode.ai/zen/go/v1/usage` (task 15 spike), with rolling, weekly
+  and monthly percent windows; the shape carries no token, email or id.
+- `opencode-auth.json`: scrubbed OpenCode auth store sample (task 15 spike),
+  with one oauth entry and five api-key entries, every secret replaced.
 
 All tests run against fake HTTP, Keychain, process, and file system layers; no test
 touches live credentials or network endpoints.
