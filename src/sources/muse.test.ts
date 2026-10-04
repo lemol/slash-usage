@@ -267,7 +267,7 @@ macTest("waits two minutes for a person to answer the Keychain prompt", async ()
   })
 })
 
-macTest("shares one Keychain read, so a run prompts at most once", async () => {
+macTest("shares one Keychain read, so a run reads the item once", async () => {
   const security = fakeSecurity(keychainSecret)
   await Effect.gen(function* () {
     const kc = yield* MuseKeychain

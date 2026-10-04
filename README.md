@@ -43,7 +43,8 @@ openai:acct-example   -       week         19%   6d 2h      cli       0s
   Keychain password dialog (Muse keeps its token in the `ai.meta.dev.credentials`
   item). Without it nothing prompts: such a login is `unknown: needs-approval`
   under its usual account id, and a hint under the table says how to read it.
-  macOS then asks for your login password once per run; "Always Allow" stops
+  macOS then asks for your login password on every such run (with "Allow",
+  macOS itself shows the dialog twice for the one read); "Always Allow" stops
   it asking. `"allowKeychain": true` in the config file does the same for
   every run. A caller such as a web UI can show the `needs-approval` row with a
   button that re-runs `slash-usage --json --allow-keychain <account>`, so the

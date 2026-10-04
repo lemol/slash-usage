@@ -182,8 +182,9 @@ when it delivers: the recorded shape, the identity field, the token location
   option) discovery only checks the item exists by its attributes, which never
   prompts, and the login is `Unknown{needs-approval}` under the account id
   from the auth file's `user_email`. With it, the read is read-only, waits two
-  minutes for the person to answer, and is shared for a minute so a run shows
-  at most one dialog. Never the refresh token.
+  minutes for the person to answer, and is shared for a minute so a run reads
+  the item once. macOS itself shows that one read's dialog twice when the
+  person clicks "Allow"; "Always Allow" ends both. Never the refresh token.
 - **Identity:** `user_email` in the key response (§0.1).
 - **Endpoint:** `POST https://api.meta.ai/muse-code/key` as above, Bearer
   login, redirects refused so the token only reaches that host.

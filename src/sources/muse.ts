@@ -99,7 +99,8 @@ export class MuseKeychain extends Context.Service<
       }).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.mapError(unreadable))
       // A person types the login password into the dialog, so the bound is
       // generous. The outcome, a refusal included, is shared for a minute so
-      // discovery and the read that follows show at most one dialog.
+      // discovery and the read that follows run `security` once. (With
+      // "Allow", macOS shows that one read's dialog twice.)
       const read = yield* Effect.gen(function* () {
         if (process.platform !== "darwin") return Option.none<string>()
         const handle = yield* spawner.spawn(
