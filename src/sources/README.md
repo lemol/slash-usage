@@ -95,3 +95,26 @@ through the Anthropic and OpenAI endpoint fetchers; `readPi(options?)` reads
 every supported login and returns each snapshot. A failing login does not hide
 the others; with no successful read the first failure is reported, or
 `no-credential` when the store holds no supported login.
+
+`discoverCursor({ userDir? })` returns a `cursor` source with the editor
+session and the CLI agent token. The editor login is read from
+`<userDir>/globalStorage/state.vscdb` (`cursorAuth/accessToken`) through a
+read-only `sqlite3` subprocess (`file:…?mode=ro`, never the refresh token);
+the CLI login is the `cursor-access-token` Keychain item. `userDir` defaults
+to the platform Cursor `User` directory and there is no environment override.
+Identity is the locally decoded JWT `sub` in both legs, so both resolve to one
+account and merge; a malformed leg is skipped, and no expiry is checked
+locally. Discovery needs `Config`, `CursorKeychain` and the Effect process
+spawner; no file-system access and no live database in tests.
+
+`resolveCursor(credential, source)` builds the `cursor:<sub>` account without
+a network probe. `readCursor(options?)` fetches `GET
+https://cursor.com/api/usage-summary` with cookie
+`WorkosCursorSessionToken=<userId>%3A%3A<JWT>` (the `sub` after its last `|`)
+and an `Origin` header, trying the editor session first and falling through to
+the CLI token only on `auth-expired`. Monthly pools are `month` windows
+resetting at the billing-cycle end (`cursor-models`, `other-models`, an
+unscoped fallback, and the `on-demand` dollar cap); a missing pool stays
+absent and zero windows is `unsupported-plan`. The Grok Bot lane (`POST
+…/get-sand-usage-status`) is best effort and never fails the monthly bars.
+HTTP 429 preserves numeric or IMF-fixdate `Retry-After`.

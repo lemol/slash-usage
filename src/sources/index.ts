@@ -24,6 +24,7 @@ export {
   CursorUsageSummary,
   defaultCursorUserDir,
   discoverCursor,
+  readCursor,
   resolveCursor,
 } from "./cursor.ts"
 export { MuseKeyResponse } from "./muse.ts"

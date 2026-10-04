@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { ConfigProvider, Effect, Path, Schema } from "effect"
+import { ConfigProvider, DateTime, Duration, Effect, Path, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 import type { HttpClient } from "effect/http"
 import type { ChildProcessSpawner } from "effect/process"
@@ -10,6 +10,7 @@ import {
   CursorUsageSummary,
   defaultCursorUserDir,
   discoverCursor,
+  readCursor,
   resolveCursor,
 } from "./cursor.ts"
 import sand from "./testing/cursor-sand-usage.json"
@@ -113,5 +114,77 @@ describe("cursor sand usage", () => {
       "https://cursor.com/dashboard/spending?for=github%7Cuser_RECORDED",
     )
     expect(body.upgradeRecommendations).toHaveLength(1)
+  })
+})
+
+describe("Cursor endpoint", () => {
+  const sub = "auth0|user1"
+  const token = jwt(sub)
+  const cookie = `WorkosCursorSessionToken=user1%3A%3A${token}`
+  const reset = DateTime.makeUnsafe("2026-02-16T01:12:56.000Z")
+  test("reads monthly pools with the cycle-end reset", async () => {
+    const http = fakeHttp([{ body: summary }, { body: sand }])
+    const snapshot = await run(readCursor({ userDir: "/u" }),
+      { http, sqlite: fakeSecurity(JSON.stringify(token)), keychain: fakeCursorKeychain(token) })
+    expect(snapshot.account).toEqual({ id: "cursor:auth0|user1", plan: "pro", sources: [{ _tag: "cursor", userDir: "/u" }] })
+    expect(snapshot).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
+    expect(snapshot.windows).toEqual([
+      { span: "month", scope: "cursor-models", usedRatio: 1, resetsAt: reset },
+      { span: "month", scope: "other-models", usedRatio: 1, resetsAt: reset },
+      { span: "week", scope: "grok-bot", usedRatio: 0 },
+    ])
+    expect(http.requests.map((r) => [r.method, r.url])).toEqual([
+      ["GET", "https://cursor.com/api/usage-summary"], ["POST", "https://cursor.com/api/dashboard/get-sand-usage-status"]])
+    expect(http.requests[0]?.headers["cookie"]).toBe(cookie)
+    expect(http.requests[0]?.headers["origin"]).toBe("https://cursor.com")
+  })
+  test("maps enabled on-demand to a dollar-cap window", async () => {
+    const body = { ...summary, individualUsage: { plan: summary.individualUsage.plan,
+      onDemand: { enabled: true, used: 500, limit: 2000, remaining: 1500 } } }
+    const http = fakeHttp([{ body }, { status: 500 }])
+    const snapshot = await run(readCursor({ userDir: "/u" }), { http, sqlite: fakeSecurity(JSON.stringify(token)) })
+    expect(snapshot.windows).toContainEqual({ span: "month", scope: "on-demand", usedRatio: 0.25, resetsAt: reset })
+  })
+  test("an unparseable cycle end and zeroed on-demand degrade gracefully", async () => {
+    const body = { ...summary, billingCycleEnd: "not-a-date",
+      individualUsage: { ...summary.individualUsage, onDemand: { enabled: true, used: 1, limit: 0, remaining: -1 } } }
+    const http = fakeHttp([{ body }, { status: 500 }])
+    const snapshot = await run(readCursor({ userDir: "/u" }), { http, sqlite: fakeSecurity(JSON.stringify(token)) })
+    expect(snapshot.windows).toHaveLength(2)
+    expect(snapshot.windows.every((w) => w.resetsAt === undefined && w.scope !== "on-demand")).toBe(true)
+  })
+  test("a failed Grok lane never fails the monthly bars", async () => {
+    const http = fakeHttp([{ body: summary }, { status: 500 }])
+    const snapshot = await run(readCursor({ userDir: "/u" }), { http, sqlite: fakeSecurity(JSON.stringify(token)) })
+    expect(snapshot.windows).toHaveLength(2)
+    expect(snapshot.windows.every((w) => w.span === "month")).toBe(true)
+  })
+  test("an expired editor token falls back to the CLI token", async () => {
+    const cli = jwt("auth0|user2")
+    const http = fakeHttp([{ status: 401, body: { error: "not_authenticated" } }, { body: summary }, { body: sand }])
+    const snapshot = await run(readCursor({ userDir: "/u" }),
+      { http, sqlite: fakeSecurity(JSON.stringify(token)), keychain: fakeCursorKeychain(cli) })
+    expect(snapshot.account.id).toBe("cursor:auth0|user2")
+    expect(http.requests[1]?.headers["cookie"]).toBe(`WorkosCursorSessionToken=user2%3A%3A${cli}`)
+    expect(snapshot.windows).toHaveLength(3)
+  })
+  test("a summary with no pools is unsupported-plan", async () => {
+    const result = await run(Effect.result(readCursor({ userDir: "/u" })),
+      { http: fakeHttp([{ body: { ...summary, individualUsage: {}, teamUsage: {} } }]),
+        sqlite: fakeSecurity(JSON.stringify(token)) })
+    expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unsupported-plan" } })
+  })
+  test("a moved shape fails closed without secrets", async () => {
+    const result = await run(Effect.result(readCursor({ userDir: "/u" })),
+      { http: fakeHttp([{ body: { ...summary, individualUsage: { plan: { autoPercentUsed: "lots" } } } }]),
+        sqlite: fakeSecurity(JSON.stringify(token)) })
+    expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
+    expect(JSON.stringify(result)).not.toContain(token)
+  })
+  test("a 429 preserves retry-after for the shared back-off", async () => {
+    const result = await run(Effect.result(readCursor({ userDir: "/u" })),
+      { http: fakeHttp([{ status: 429, headers: { "retry-after": "30" } }]),
+        sqlite: fakeSecurity(JSON.stringify(token)) })
+    expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "rate-limited", retryAfter: Duration.seconds(30) } })
   })
 })
