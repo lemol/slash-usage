@@ -105,6 +105,11 @@ const snapshot = (account: Account, options?: ReadOptions) =>
     return yield* (yield* Usage).snapshot(account, options)
   })
 
+const sources = () =>
+  Effect.gen(function* () {
+    return yield* (yield* Usage).sources()
+  })
+
 const observe = (snapshot: Snapshot) =>
   Effect.gen(function* () {
     yield* (yield* Usage).observe(snapshot)
@@ -272,6 +277,29 @@ describe("observe", () => {
         accounts: [enterpriseAccount],
         read: () => failing(unsupportedPlan()).read(),
       },
+    ))
+})
+
+describe("sources", () => {
+  const codexAccount: Account = {
+    id: makeAccountId("openai", "acct-1"),
+    plan: "pro",
+    sources: [{ _tag: "codex", home: "/home/fake/.codex" }],
+  }
+
+  test("reports one diagnosis per source location", () =>
+    run(
+      Effect.gen(function* () {
+        const diagnoses = yield* sources()
+        expect(diagnoses).toHaveLength(2)
+        const [first, second] = diagnoses
+        expect(first?.source).toEqual({ _tag: "claude-code", configDir: "/home/fake/.claude" })
+        expect(first?.accounts).toEqual([claudeAccount])
+        expect(first?.failures).toEqual([])
+        expect(second?.source).toEqual({ _tag: "codex", home: "/home/fake/.codex" })
+        expect(second?.accounts).toEqual([codexAccount])
+      }),
+      { accounts: [claudeAccount, codexAccount], read: counter().read },
     ))
 })
 
@@ -453,8 +481,19 @@ describe("live wiring", () => {
           }),
         })
         const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
-        expect(readings).toHaveLength(1)
-        const [reading] = readings
+        // The expired default login stays visible as Unknown; the valid extra
+        // account still reads.
+        expect(readings).toHaveLength(2)
+        const [expired, reading] = readings
+        expect(expired).toEqual({
+          _tag: "Unknown",
+          account: {
+            id: `anthropic:claude-code:${home}/.claude`,
+            sources: [{ _tag: "claude-code", configDir: `${home}/.claude` }],
+          },
+          reason: "auth-expired",
+          detail: "Claude OAuth token has expired",
+        })
         expect(reading).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
         if (reading?._tag !== "Snapshot") return
         expect(reading.account.id).toBe("anthropic:org-extra")
@@ -534,7 +573,10 @@ describe("live wiring", () => {
       yield* fs.makeDirectory(`${home}/.codex`, { recursive: true })
       yield* fs.writeFileString(`${home}/.codex/auth.json`, JSON.stringify(codexCredentials))
       yield* fs.makeDirectory(`${home}/extra-pi`, { recursive: true })
-      yield* fs.writeFileString(`${home}/extra-pi/auth.json`, JSON.stringify(piAuth))
+      yield* fs.writeFileString(
+        `${home}/extra-pi/auth.json`,
+        JSON.stringify({ "openai-codex": piAuth["openai-codex"] }),
+      )
       yield* fs.writeFileString(
         `${home}/slash-usage.json`,
         JSON.stringify({ sources: { pi: [{ agentDir: `${home}/extra-pi` }] } }),
@@ -607,4 +649,74 @@ describe("live wiring", () => {
       })
       expect(reading.windows).toHaveLength(4)
     }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+  describe("logins that do not resolve", () => {
+    test("an expired login still surfaces as Unknown with the resolve reason", () =>
+      Effect.gen(function* () {
+        const { home, usage, provider } = yield* live({
+          keychain: JSON.stringify({
+            claudeAiOauth: { ...stored.claudeAiOauth, expiresAt: 0 },
+          }),
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+        })
+        const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
+        expect(readings).toHaveLength(1)
+        expect(readings[0]).toEqual({
+          _tag: "Unknown",
+          account: {
+            id: `anthropic:claude-code:${home}/.claude`,
+            sources: [{ _tag: "claude-code", configDir: `${home}/.claude` }],
+          },
+          reason: "auth-expired",
+          detail: "Claude OAuth token has expired",
+        })
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("a login without the profile scope surfaces as Unknown{unsupported-plan}", () =>
+      Effect.gen(function* () {
+        const { home, usage, provider } = yield* live({
+          keychain: JSON.stringify({
+            claudeAiOauth: { ...stored.claudeAiOauth, scopes: ["user:inference"] },
+          }),
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+        })
+        const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
+        expect(readings).toHaveLength(1)
+        expect(readings[0]).toMatchObject({
+          _tag: "Unknown",
+          reason: "unsupported-plan",
+          account: {
+            id: `anthropic:claude-code:${home}/.claude`,
+            sources: [{ _tag: "claude-code", configDir: `${home}/.claude` }],
+          },
+        })
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("locations without a login are reported by sources but add no account", () =>
+      Effect.gen(function* () {
+        const { usage, provider } = yield* live({
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+        })
+        const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
+        expect(readings).toEqual([])
+        const diagnoses = yield* Effect.flatMap(Usage, (service) => service.sources()).pipe(
+          Effect.provide(usage),
+          Effect.provide(provider),
+        )
+        expect(diagnoses).toHaveLength(3)
+        for (const diagnosis of diagnoses) {
+          expect(diagnosis.accounts).toEqual([])
+          expect(diagnosis.failures).toHaveLength(1)
+          expect(diagnosis.failures[0]?.reason).toBe("no-credential")
+        }
+        expect(diagnoses.map((diagnosis) => diagnosis.source._tag)).toEqual([
+          "claude-code",
+          "codex",
+          "pi",
+        ])
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+  })
 })

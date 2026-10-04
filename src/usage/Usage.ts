@@ -1,10 +1,13 @@
-import { Context, Effect, FileSystem, Layer, Path } from "effect"
+import { Config, Context, Effect, FileSystem, Layer, Option, Path } from "effect"
+import type { HttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
-import { Cache, type CacheError, type ReadOptions } from "../cache/index.ts"
+import { Cache, type CacheError, Processes, type ReadOptions } from "../cache/index.ts"
 import { type ConfigError, loadConfig, type ResolvedConfig } from "../config/index.ts"
 import {
   type Account,
+  type AccountId,
   mergeAccounts,
+  type Provider,
   providerOf,
   ReadError,
   type Reading,
@@ -12,11 +15,11 @@ import {
   type Snapshot,
   type Source,
 } from "../domain/index.ts"
-import { Anthropic, type AnthropicCredential } from "../sources/anthropic.ts"
+import { Anthropic } from "../sources/anthropic.ts"
 import { discoverClaudeCode, Keychain } from "../sources/claude-code.ts"
 import { discoverCodex, readCodexCli, readCodexFiles } from "../sources/codex.ts"
-import { OpenAI, type OpenAICredential } from "../sources/openai.ts"
-import { discoverPi, type PiDiscovery } from "../sources/pi.ts"
+import { OpenAI } from "../sources/openai.ts"
+import { discoverPi } from "../sources/pi.ts"
 
 export interface UsageOptions {
   /** Config file path. Default `$XDG_CONFIG_HOME/slash-usage/config.json`, else `~/.config`. */
@@ -62,11 +65,49 @@ const withAmbient = <A, E, R>(
 /** Where `Usage` gets accounts and reads: the live source wiring, or fakes in `testing.ts`. */
 export interface UsageDeps {
   readonly discoverAccounts: (config: ResolvedConfig) => Effect.Effect<ReadonlyArray<Account>>
+  readonly diagnoseSources: (
+    config: ResolvedConfig,
+  ) => Effect.Effect<ReadonlyArray<SourceDiagnosis>>
   readonly readAccount: (
     account: Account,
     config: ResolvedConfig,
   ) => Effect.Effect<Snapshot, ReadError>
   readonly loadResolved: Effect.Effect<ResolvedConfig, ConfigError>
+}
+
+/**
+ * What one source location holds: the accounts resolved there, why a login
+ * there did not resolve, and pi store keys with no reader yet.
+ */
+export interface SourceDiagnosis {
+  readonly source: Source
+  /**
+   * Accounts resolved here: one, two for a pi store with both providers'
+   * logins, or a stable fallback account when a login would not resolve (so
+   * the CLI still shows the row as `Unknown` with the resolve reason).
+   */
+  readonly accounts: ReadonlyArray<Account>
+  /** Discovery and resolve failures at this location. */
+  readonly failures: ReadonlyArray<ReadError>
+  /** Store keys with no reader yet (`github-copilot`, …): reported, otherwise ignored. */
+  readonly unsupported: ReadonlyArray<string>
+}
+
+/**
+ * A stable id for a login that would not resolve (expired, forbidden): the
+ * provider plus where the login lives. It can never collide with a resolved
+ * id (an organisation or account id), and it lets the CLI show the login as
+ * `Unknown` with the resolve reason instead of dropping it.
+ */
+export const fallbackAccountId = (provider: Provider, source: Source): AccountId => {
+  switch (source._tag) {
+    case "claude-code":
+      return `${provider}:${source._tag}:${source.configDir}`
+    case "codex":
+      return `${provider}:${source._tag}:${source.home}`
+    case "pi":
+      return `${provider}:${source._tag}:${source.agentDir}`
+  }
 }
 
 /**
@@ -85,6 +126,12 @@ export class Usage extends Context.Service<
       options?: ReadOptions,
     ) => Effect.Effect<Reading, CacheError | ConfigError>
     readonly observe: (snapshot: Snapshot) => Effect.Effect<void, CacheError>
+    /**
+     * Every source location, what it found, and why not: the default and
+     * configured locations of each harness. Names from the config apply;
+     * hidden accounts are still listed, so the report stays complete.
+     */
+    readonly sources: () => Effect.Effect<ReadonlyArray<SourceDiagnosis>, ConfigError>
   }
 >()("@lemol/slash-usage/usage/Usage") {
   /**
@@ -118,6 +165,30 @@ export class Usage extends Context.Service<
         return makeUsage(liveDeps(options?.configPath, { anthropic, openai }, ambient), cache)
       }),
     )
+
+  /**
+   * The live service with its `Cache`, providers, `Keychain` and `Processes`
+   * wired in. The composition root (the CLI) provides only the platform
+   * services — `FileSystem`, `Path`, `ChildProcessSpawner` and `HttpClient` —
+   * once; calls then need only `Usage` in context. Building it reads the
+   * default cache directory from the environment, hence `Config.ConfigError`.
+   */
+  static readonly live = (
+    options?: UsageOptions,
+  ): Layer.Layer<
+    Usage,
+    Config.ConfigError,
+    | FileSystem.FileSystem
+    | Path.Path
+    | ChildProcessSpawner.ChildProcessSpawner
+    | HttpClient.HttpClient
+  > =>
+    Usage.layer(options).pipe(
+      Layer.provide(Cache.layer().pipe(Layer.provide(Processes.layer))),
+      Layer.provide(Anthropic.layer),
+      Layer.provide(OpenAI.layer),
+      Layer.provide(Keychain.layer),
+    )
 }
 
 /** Builds the service from `deps` over `cache`. Shared by the live layer and `testing.ts`. */
@@ -139,21 +210,16 @@ export const makeUsage = (deps: UsageDeps, cache: Cache["Service"]) =>
         return yield* cache.read(named, deps.readAccount(named, config), options)
       }),
     observe: (snapshot) => cache.record(snapshot),
+    sources: () =>
+      Effect.gen(function* () {
+        const config = yield* deps.loadResolved
+        const diagnoses = yield* deps.diagnoseSources(config)
+        return diagnoses.map((diagnosis) => ({
+          ...diagnosis,
+          accounts: diagnosis.accounts.map((account) => nameAccount(account, config)),
+        }))
+      }),
   })
-
-/** A located login: enough to resolve its account and, later, read it. */
-type Located =
-  | {
-      readonly _tag: "claude"
-      readonly source: Extract<Source, { readonly _tag: "claude-code" }>
-      readonly credential: AnthropicCredential
-    }
-  | {
-      readonly _tag: "codex"
-      readonly source: Extract<Source, { readonly _tag: "codex" }>
-      readonly credential: OpenAICredential
-    }
-  | { readonly _tag: "pi"; readonly discovery: PiDiscovery }
 
 /** Provider instances captured when the layer is built; discovery stays per call. */
 interface Providers {
@@ -169,131 +235,174 @@ type LiveEnv =
   | ChildProcessSpawner.ChildProcessSpawner
 
 /**
- * Finds every login: each harness's default location plus the config's extra
- * ones. Sources without a usable login are skipped here; `slash-usage
- * --sources` (task 08) is what reports them.
+ * Best-effort source for a default location, so `--sources` can name it even
+ * when discovery failed. `(unknown)` means even `$HOME` was unset; the
+ * diagnosis carries no accounts then, so it never merges or reads.
  */
-const locateAll = (config: ResolvedConfig): Effect.Effect<Located[], never, LiveEnv> =>
-  Effect.gen(function* () {
-    const located: Located[] = []
-    const keep = <R>(result: Effect.Effect<Located, ReadError, R>): Effect.Effect<void, never, R> =>
-      Effect.result(result).pipe(
-        Effect.map((outcome) => {
-          if (outcome._tag === "Success") located.push(outcome.success)
-          return outcome
-        }),
-      )
-    for (const configDir of [undefined, ...config.extraClaudeCode]) {
-      yield* keep(
-        discoverClaudeCode(
-          configDir === undefined ? undefined : { configDir, skipKeychain: true },
-        ).pipe(
-          Effect.map(({ source, credential }) => ({ _tag: "claude", source, credential }) as const),
-        ),
-      )
-    }
-    for (const home of [undefined, ...config.extraCodex]) {
-      yield* keep(
-        discoverCodex(home === undefined ? undefined : { home }).pipe(
-          Effect.map(({ source, credential }) => ({ _tag: "codex", source, credential }) as const),
-        ),
-      )
-    }
-    for (const agentDir of [undefined, ...config.extraPi]) {
-      yield* keep(
-        discoverPi(agentDir === undefined ? undefined : { agentDir }).pipe(
-          Effect.map((discovery) => ({ _tag: "pi", discovery }) as const),
-        ),
-      )
-    }
-    return located
+const defaultSource = Effect.fnUntraced(function* (
+  kind: "claude-code" | "codex" | "pi",
+): Effect.fn.Return<Source, never, Path.Path> {
+  const path = yield* Path.Path
+  // Best effort only: an unreadable environment reads as unset.
+  const env = (name: string): Effect.Effect<Option.Option<string>, never> =>
+    Config.option(Config.NonEmptyString(name)).pipe(
+      Effect.orElseSucceed((): Option.Option<string> => Option.none()),
+    )
+  const at = Effect.fnUntraced(function* (
+    overrideName: string,
+    ...rest: ReadonlyArray<string>
+  ): Effect.fn.Return<string, never, never> {
+    const override = yield* env(overrideName)
+    if (Option.isSome(override)) return override.value
+    const home = yield* env("HOME")
+    if (Option.isSome(home)) return path.join(home.value, ...rest)
+    return "(unknown)"
   })
+  switch (kind) {
+    case "claude-code":
+      return { _tag: "claude-code", configDir: yield* at("CLAUDE_CONFIG_DIR", ".claude") }
+    case "codex":
+      return { _tag: "codex", home: yield* at("CODEX_HOME", ".codex") }
+    case "pi":
+      return { _tag: "pi", agentDir: yield* at("PI_CODING_AGENT_DIR", ".pi", "agent") }
+  }
+})
 
-/** Resolves every located login to sightings. Logins that do not resolve (expired, forbidden) are skipped. */
-const resolveAll = (
-  located: ReadonlyArray<Located>,
+interface Diagnosed {
+  readonly diagnoses: SourceDiagnosis[]
+  readonly sightings: Sighting[]
+}
+
+/**
+ * Diagnoses every source location: each harness's default plus the config's
+ * extras. A login that would not resolve (expired, forbidden) still yields a
+ * fallback account, so discovery surfaces it as `Unknown` with the resolve
+ * reason instead of dropping it; a failed read then confirms the reason.
+ */
+const diagnoseAll = (
+  config: ResolvedConfig,
   providers: Providers,
-): Effect.Effect<Sighting[], never, LiveEnv> =>
+): Effect.Effect<Diagnosed, never, LiveEnv> =>
   Effect.gen(function* () {
     const { anthropic, openai } = providers
+    const diagnoses: SourceDiagnosis[] = []
     const sightings: Sighting[] = []
-    const keep = <R>(
-      effect: Effect.Effect<Sighting, ReadError, R>,
-    ): Effect.Effect<void, never, R> =>
-      Effect.result(effect).pipe(
-        Effect.map((outcome) => {
-          if (outcome._tag === "Success") sightings.push(outcome.success)
-          return outcome
-        }),
-      )
-    for (const item of located) {
-      switch (item._tag) {
-        case "claude":
-          yield* keep(
-            anthropic.resolve(item.credential, item.source).pipe(
-              Effect.map(
-                (account) =>
-                  ({
-                    id: account.id,
-                    source: item.source,
-                    ...(account.plan !== undefined && { plan: account.plan }),
-                  }) satisfies Sighting,
-              ),
-            ),
-          )
-          break
-        case "codex":
-          yield* keep(
-            openai.resolve(item.credential, item.source).pipe(
-              Effect.map(
-                (account) =>
-                  ({
-                    id: account.id,
-                    source: item.source,
-                    ...(account.plan !== undefined && { plan: account.plan }),
-                  }) satisfies Sighting,
-              ),
-            ),
-          )
-          break
-        case "pi": {
-          if (item.discovery.anthropic !== undefined) {
-            const credential = item.discovery.anthropic
-            const source = item.discovery.source
-            yield* keep(
-              anthropic.resolve(credential, source).pipe(
-                Effect.map(
-                  (account) =>
-                    ({
-                      id: account.id,
-                      source,
-                      ...(account.plan !== undefined && { plan: account.plan }),
-                    }) satisfies Sighting,
-                ),
-              ),
-            )
-          }
-          if (item.discovery.openai !== undefined) {
-            const credential = item.discovery.openai
-            const source = item.discovery.source
-            yield* keep(
-              openai.resolve(credential, source).pipe(
-                Effect.map(
-                  (account) =>
-                    ({
-                      id: account.id,
-                      source,
-                      ...(account.plan !== undefined && { plan: account.plan }),
-                    }) satisfies Sighting,
-                ),
-              ),
-            )
-          }
-          break
-        }
+
+    // Resolves one login to a sighting. A login that would not resolve keeps
+    // a fallback account, so the row survives as `Unknown` with the reason.
+    const resolveLogin = Effect.fnUntraced(function* (
+      resolve: Effect.Effect<Account, ReadError, LiveEnv>,
+      provider: Provider,
+      source: Source,
+      accounts: Account[],
+      failures: ReadError[],
+    ) {
+      const outcome = yield* Effect.result(resolve)
+      if (outcome._tag === "Success") {
+        const account = outcome.success
+        accounts.push(account)
+        sightings.push({
+          id: account.id,
+          source,
+          ...(account.plan !== undefined && { plan: account.plan }),
+        })
+        return
       }
+      failures.push(outcome.failure)
+      const fallback: Account = { id: fallbackAccountId(provider, source), sources: [source] }
+      accounts.push(fallback)
+      sightings.push({ id: fallback.id, source })
+    })
+
+    for (const configDir of [undefined, ...config.extraClaudeCode]) {
+      const accounts: Account[] = []
+      const failures: ReadError[] = []
+      const outcome = yield* Effect.result(
+        discoverClaudeCode(configDir === undefined ? undefined : { configDir, skipKeychain: true }),
+      )
+      const source: Source =
+        outcome._tag === "Success"
+          ? outcome.success.source
+          : configDir === undefined
+            ? yield* defaultSource("claude-code")
+            : { _tag: "claude-code", configDir }
+      if (outcome._tag === "Failure") {
+        failures.push(outcome.failure)
+      } else {
+        yield* resolveLogin(
+          anthropic.resolve(outcome.success.credential, source),
+          "anthropic",
+          source,
+          accounts,
+          failures,
+        )
+      }
+      diagnoses.push({ source, accounts, failures, unsupported: [] })
     }
-    return sightings
+    for (const home of [undefined, ...config.extraCodex]) {
+      const accounts: Account[] = []
+      const failures: ReadError[] = []
+      const outcome = yield* Effect.result(discoverCodex(home === undefined ? undefined : { home }))
+      const source: Source =
+        outcome._tag === "Success"
+          ? outcome.success.source
+          : home === undefined
+            ? yield* defaultSource("codex")
+            : { _tag: "codex", home }
+      if (outcome._tag === "Failure") {
+        failures.push(outcome.failure)
+      } else {
+        yield* resolveLogin(
+          openai.resolve(outcome.success.credential, source),
+          "openai",
+          source,
+          accounts,
+          failures,
+        )
+      }
+      diagnoses.push({ source, accounts, failures, unsupported: [] })
+    }
+    for (const agentDir of [undefined, ...config.extraPi]) {
+      const accounts: Account[] = []
+      const failures: ReadError[] = []
+      const outcome = yield* Effect.result(
+        discoverPi(agentDir === undefined ? undefined : { agentDir }),
+      )
+      const source: Source =
+        outcome._tag === "Success"
+          ? outcome.success.source
+          : agentDir === undefined
+            ? yield* defaultSource("pi")
+            : { _tag: "pi", agentDir }
+      if (outcome._tag === "Failure") {
+        failures.push(outcome.failure)
+        diagnoses.push({ source, accounts, failures, unsupported: [] })
+        continue
+      }
+      const discovery = outcome.success
+      if (discovery.anthropic !== undefined) {
+        const credential = discovery.anthropic
+        yield* resolveLogin(
+          anthropic.resolve(credential, source),
+          "anthropic",
+          source,
+          accounts,
+          failures,
+        )
+      }
+      if (discovery.openai !== undefined) {
+        const credential = discovery.openai
+        yield* resolveLogin(
+          openai.resolve(credential, source),
+          "openai",
+          source,
+          accounts,
+          failures,
+        )
+      }
+      diagnoses.push({ source, accounts, failures, unsupported: discovery.unsupported })
+    }
+    return { diagnoses, sightings }
   })
 
 /**
@@ -388,7 +497,14 @@ const liveDeps = (
   discoverAccounts: (config) =>
     withAmbient(
       Effect.gen(function* () {
-        return mergeAccounts(yield* resolveAll(yield* locateAll(config), providers))
+        return mergeAccounts((yield* diagnoseAll(config, providers)).sightings)
+      }),
+      ambient,
+    ),
+  diagnoseSources: (config) =>
+    withAmbient(
+      Effect.gen(function* () {
+        return (yield* diagnoseAll(config, providers)).diagnoses
       }),
       ambient,
     ),

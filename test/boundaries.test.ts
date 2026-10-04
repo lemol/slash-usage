@@ -6,13 +6,18 @@ import { Glob } from "bun"
 // The module graph from docs/architecture.md. Each module may import its own
 // files, the modules in `modules`, and the external packages in `packages`.
 // An entry ending in ":" allows a whole scheme (e.g. every `node:` builtin).
+// The composition root binds the Bun platform services to the Usage service,
+// so only `cli` may import the platform implementation.
 const rules: Record<string, { modules: string[]; packages: string[] }> = {
   domain: { modules: [], packages: ["effect"] },
   sources: { modules: ["domain"], packages: ["effect"] },
   cache: { modules: ["domain"], packages: ["effect"] },
   config: { modules: ["domain"], packages: ["effect"] },
   usage: { modules: ["domain", "sources", "cache", "config"], packages: ["effect"] },
-  cli: { modules: ["domain", "usage"], packages: ["effect", "node:", "bun"] },
+  cli: {
+    modules: ["domain", "usage"],
+    packages: ["effect", "node:", "bun", "@effect/platform-bun"],
+  },
 }
 
 // Fakes (`<module>/testing.ts`, `<module>/testing/`) and tests may use the test
@@ -125,6 +130,14 @@ describe("module boundaries", () => {
     test("keeps cli on usage rather than its parts", () => {
       expect(violations(at("cli", "main.ts"), 'import { x } from "../sources/index.ts"')).toEqual([
         `${at("cli", "main.ts")}: module cli must not import module sources`,
+      ])
+      expect(
+        violations(at("cli", "bin.ts"), 'import { BunServices } from "@effect/platform-bun"'),
+      ).toEqual([])
+      expect(
+        violations(at("usage", "Usage.ts"), 'import { x } from "@effect/platform-bun"'),
+      ).toEqual([
+        `${at("usage", "Usage.ts")}: module usage must not import package @effect/platform-bun`,
       ])
     })
 

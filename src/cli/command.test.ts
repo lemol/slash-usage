@@ -1,0 +1,172 @@
+import { describe, expect, test } from "bun:test"
+import { BunServices } from "@effect/platform-bun"
+import { DateTime, Effect, FileSystem } from "effect"
+import { TestClock } from "effect/testing"
+import type { Account, Snapshot } from "../domain/index.ts"
+import { makeAccountId } from "../domain/index.ts"
+import statusline from "../usage/testing/claude-statusline.json"
+import { testCacheLayer, testLayer, type UsageFakes } from "../usage/testing.ts"
+import type { Usage } from "../usage/Usage.ts"
+import { observeStatusline, report } from "./command.ts"
+
+const start = "2026-10-03T04:00:00Z"
+
+const claudeAccount: Account = {
+  id: makeAccountId("anthropic", "org-1"),
+  name: "work",
+  plan: "max_5x",
+  sources: [{ _tag: "claude-code", configDir: "/home/fake/.claude" }],
+}
+
+const codexAccount: Account = {
+  id: makeAccountId("openai", "acct-1"),
+  plan: "pro",
+  sources: [{ _tag: "codex", home: "/home/fake/.codex" }],
+}
+
+const snapshotAt = (account: Account, observedAt: DateTime.Utc): Snapshot => ({
+  _tag: "Snapshot",
+  account,
+  windows: [{ span: "5h", usedRatio: 0.5 }],
+  observedAt,
+  via: "endpoint",
+  stale: false,
+})
+
+const run = <A, E>(body: Effect.Effect<A, E, Usage>, fakes: UsageFakes) =>
+  Effect.gen(function* () {
+    const directory = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped()
+    const cache = testCacheLayer(directory)
+    yield* TestClock.setTime(Date.parse(start))
+    return yield* body.pipe(Effect.provide(testLayer(fakes)), Effect.provide(cache))
+  }).pipe(
+    Effect.provide(TestClock.layer()),
+    Effect.provide(BunServices.layer),
+    Effect.scoped,
+    Effect.runPromise,
+  )
+
+const fakes: UsageFakes = {
+  accounts: [claudeAccount, codexAccount],
+  read: (account) =>
+    Effect.gen(function* () {
+      return snapshotAt(account, yield* DateTime.now)
+    }),
+}
+
+describe("report", () => {
+  test("a table with one row per account", () =>
+    run(
+      Effect.gen(function* () {
+        const text = yield* report({})
+        const lines = text.split("\n")
+        expect(lines[0]?.split(/\s+/)).toEqual([
+          "account",
+          "plan",
+          "window",
+          "used",
+          "resets-in",
+          "via",
+          "age",
+        ])
+        expect(text).toContain("work")
+        expect(text).toContain("openai:acct-1")
+      }),
+      fakes,
+    ))
+
+  test("--json parses as Reading[]", () =>
+    run(
+      Effect.gen(function* () {
+        const parsed = JSON.parse(yield* report({ json: true })) as Array<{
+          _tag: string
+          account: { id: string }
+        }>
+        expect(parsed.map((reading) => reading.account.id)).toEqual([
+          "anthropic:org-1",
+          "openai:acct-1",
+        ])
+      }),
+      fakes,
+    ))
+
+  test("an account filter matches ids and names, and says when nothing matches", () =>
+    run(
+      Effect.gen(function* () {
+        expect(yield* report({ account: "work" })).toContain("work")
+        expect(yield* report({ account: "work" })).not.toContain("openai:acct-1")
+        expect(yield* report({ account: "acct-1" })).toContain("openai:acct-1")
+        expect(yield* report({ account: "nope" })).toBe('No accounts match "nope".')
+      }),
+      fakes,
+    ))
+
+  test("--refresh fetches again", async () => {
+    let calls = 0
+    await run(
+      Effect.gen(function* () {
+        yield* report({})
+        yield* report({ refresh: true })
+      }),
+      {
+        accounts: [claudeAccount],
+        read: (account) =>
+          Effect.gen(function* () {
+            calls++
+            return snapshotAt(account, yield* DateTime.now)
+          }),
+      },
+    )
+    expect(calls).toBe(2)
+  })
+
+  test("--sources lists every source location", () =>
+    run(
+      Effect.gen(function* () {
+        const text = yield* report({ sources: true })
+        expect(text).toContain("claude-code")
+        expect(text).toContain("codex")
+        expect(text).toContain("ok")
+        const parsed = JSON.parse(yield* report({ sources: true, json: true })) as Array<{
+          source: { _tag: string }
+        }>
+        expect(parsed.map((diagnosis) => diagnosis.source._tag).sort()).toEqual([
+          "claude-code",
+          "codex",
+        ])
+      }),
+      fakes,
+    ))
+})
+
+describe("observeStatusline", () => {
+  test("records the statusline input as a passive snapshot", () =>
+    run(
+      Effect.gen(function* () {
+        yield* observeStatusline(JSON.stringify(statusline))
+        const text = yield* report({})
+        expect(text).toContain("passive")
+        expect(text).toContain("37.5%")
+      }),
+      fakes,
+    ))
+
+  test("rejects input without rate limits, and needs a Claude account", async () => {
+    await run(
+      Effect.gen(function* () {
+        const bad = yield* Effect.result(observeStatusline('{"hook_event_name":"Statusline"}'))
+        expect(bad._tag).toBe("Failure")
+        if (bad._tag === "Failure") expect(String(bad.failure)).toContain("statusline")
+      }),
+      fakes,
+    )
+    await run(
+      Effect.gen(function* () {
+        const lonely = yield* Effect.result(observeStatusline(JSON.stringify(statusline)))
+        expect(lonely._tag).toBe("Failure")
+        if (lonely._tag === "Failure") expect(String(lonely.failure)).toContain("no Claude account")
+      }),
+      { accounts: [codexAccount], read: fakes.read },
+    )
+  })
+})

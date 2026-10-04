@@ -1,8 +1,9 @@
 import { Effect, Layer } from "effect"
 import { Cache } from "../cache/index.ts"
+import { fakeProcesses } from "../cache/testing.ts"
 import { emptyConfig, type ResolvedConfig } from "../config/index.ts"
-import type { Account, ReadError, Snapshot } from "../domain/index.ts"
-import { makeUsage, Usage } from "./Usage.ts"
+import type { Account, ReadError, Snapshot, Source } from "../domain/index.ts"
+import { makeUsage, type SourceDiagnosis, Usage } from "./Usage.ts"
 
 /** Fake discovery and reads for `Usage` tests. Reads run through the real `Cache`. */
 export interface UsageFakes {
@@ -22,6 +23,7 @@ export const testLayer = (fakes: UsageFakes): Layer.Layer<Usage, never, Cache> =
       return makeUsage(
         {
           discoverAccounts: () => Effect.succeed(fakes.accounts),
+          diagnoseSources: () => Effect.succeed(diagnosesOf(fakes.accounts)),
           readAccount: fakes.read,
           loadResolved: Effect.succeed(fakes.config ?? emptyConfig),
         },
@@ -29,3 +31,28 @@ export const testLayer = (fakes: UsageFakes): Layer.Layer<Usage, never, Cache> =
       )
     }),
   )
+
+/** `Cache` in `directory` with short lock timeouts, for tests over `testLayer`. */
+export const testCacheLayer = (directory: string) =>
+  Cache.layer({ directory, lock: { timeout: "100 millis", retryEvery: "5 millis" } }).pipe(
+    Layer.provide(fakeProcesses(100)),
+  )
+
+/** One diagnosis per source location, mirroring the live `diagnoseAll` grouping. */ const diagnosesOf =
+  (accounts: ReadonlyArray<Account>): SourceDiagnosis[] => {
+    const bySource = new Map<string, { source: Source; accounts: Account[] }>()
+    for (const account of accounts) {
+      for (const source of account.sources) {
+        const key = JSON.stringify(source)
+        const entry = bySource.get(key) ?? { source, accounts: [] }
+        entry.accounts.push(account)
+        bySource.set(key, entry)
+      }
+    }
+    return [...bySource.values()].map(({ source, accounts }) => ({
+      source,
+      accounts,
+      failures: [],
+      unsupported: [],
+    }))
+  }

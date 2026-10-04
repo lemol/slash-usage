@@ -1,0 +1,132 @@
+import { describe, expect, test } from "bun:test"
+import { DateTime } from "effect"
+import { makeAccountId, ReadError, type Reading } from "../domain/index.ts"
+import { formatSources, formatTable, readingsJson } from "./format.ts"
+
+const now = DateTime.makeUnsafe("2026-10-03T04:00:00Z")
+
+const snapshot: Reading = {
+  _tag: "Snapshot",
+  account: {
+    id: makeAccountId("anthropic", "org-1"),
+    name: "work",
+    plan: "max_5x",
+    sources: [{ _tag: "claude-code", configDir: "/home/fake/.claude" }],
+  },
+  windows: [
+    { span: "5h", usedRatio: 0.375, resetsAt: DateTime.makeUnsafe("2026-10-03T06:05:00Z") },
+    {
+      span: "week",
+      scope: "opus",
+      usedRatio: 0.62,
+      resetsAt: DateTime.makeUnsafe("2026-10-10T04:00:00Z"),
+    },
+  ],
+  observedAt: DateTime.makeUnsafe("2026-10-03T03:57:30Z"),
+  via: "endpoint",
+  stale: false,
+}
+
+describe("formatTable", () => {
+  test("one row per window with every column", () => {
+    const lines = formatTable([snapshot], now).split("\n")
+    expect(lines[0]?.split(/\s+/)).toEqual([
+      "account",
+      "plan",
+      "window",
+      "used",
+      "resets-in",
+      "via",
+      "age",
+    ])
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toContain("work")
+    expect(lines[1]).toContain("max_5x")
+    expect(lines[1]).toContain("5h")
+    expect(lines[1]).toContain("37.5%")
+    expect(lines[1]).toContain("2h 5m")
+    expect(lines[1]).toContain("endpoint")
+    expect(lines[2]).toContain("week (opus)")
+    expect(lines[2]).toContain("62%")
+    expect(lines[2]).toContain("7d")
+  })
+
+  test("columns align across rows", () => {
+    const table = formatTable([snapshot], now)
+    const [header = "", first = "", second = ""] = table.split("\n")
+    expect(header.indexOf("plan")).toBe(first.indexOf("max_5x"))
+    expect(first.indexOf("max_5x")).toBe(second.indexOf("max_5x"))
+  })
+
+  test("an Unknown row shows its reason", () => {
+    const unknown: Reading = {
+      _tag: "Unknown",
+      account: { id: makeAccountId("openai", "acct-1"), sources: [] },
+      reason: "auth-expired",
+      detail: "ChatGPT usage rejected the token",
+    }
+    const lines = formatTable([unknown], now).split("\n")
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toContain("openai:acct-1")
+    expect(lines[1]).toContain("unknown: auth-expired")
+  })
+
+  test("a stale row says so and keeps its age", () => {
+    const stale: Reading = {
+      ...snapshot,
+      stale: true,
+      observedAt: DateTime.makeUnsafe("2026-10-03T03:48:00Z"),
+    }
+    const lines = formatTable([stale], now).split("\n")
+    expect(lines[1]).toContain("endpoint (stale)")
+    expect(lines[1]).toContain("12m")
+  })
+
+  test("no accounts explains itself", () => {
+    expect(formatTable([], now)).toBe("No accounts found.")
+  })
+})
+
+describe("formatSources", () => {
+  test("resolved, failed and unsupported locations each read clearly", () => {
+    const table = formatSources([
+      {
+        source: { _tag: "claude-code", configDir: "/home/fake/.claude" },
+        accounts: [
+          {
+            id: makeAccountId("anthropic", "org-1"),
+            sources: [{ _tag: "claude-code", configDir: "/home/fake/.claude" }],
+          },
+        ],
+        failures: [],
+        unsupported: [],
+      },
+      {
+        source: { _tag: "codex", home: "/home/fake/.codex" },
+        accounts: [],
+        failures: [new ReadError({ reason: "no-credential", detail: "Codex auth.json is absent" })],
+        unsupported: [],
+      },
+      {
+        source: { _tag: "pi", agentDir: "/home/fake/.pi/agent" },
+        accounts: [],
+        failures: [],
+        unsupported: ["github-copilot"],
+      },
+    ])
+    const lines = table.split("\n")
+    expect(lines[0]?.split(/\s+/)).toEqual(["source", "location", "account", "status"])
+    expect(lines[1]).toContain("anthropic:org-1")
+    expect(lines[1]).toContain("ok")
+    expect(lines[2]).toContain("no-credential: Codex auth.json is absent")
+    expect(lines[3]).toContain("unsupported: github-copilot")
+  })
+})
+
+describe("readingsJson", () => {
+  test("encodes Reading[] as parseable JSON", () => {
+    const parsed = JSON.parse(readingsJson([snapshot])) as Array<Record<string, unknown>>
+    expect(parsed).toHaveLength(1)
+    expect(parsed[0]).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
+  })
+})
