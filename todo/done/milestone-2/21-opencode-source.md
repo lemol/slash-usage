@@ -21,6 +21,18 @@ A Go subscription reads its three dollar windows, a shared Anthropic login merge
 
 ## Comments
 
+### @lemol at 2026-10-04 15:00:47 +00:00
+
+Control review of 21 (loop 01M42NZEFYKZDXW494X9C662NS, landed 193488b): approved, no new tasks filed.
+
+Walked 6160e1f..9ad8bb3 against the task: Go discovery env-then-file with Bearer fetch (opencode.ts discoverOpenCode/readOpenCodeGo), percent windows to usedRatio with missing-is-absent, 403 to unsupported-plan (any-403, fail-closed; spec notes EntitlementError unprobed), provider routing anthropic+openai through existing fetchers with the rest in unsupported, no request-count estimation, no store writes or token refresh (rg for writeFile/refresh: no matches), fixtures scrubbed (REDACTED placeholders), tests on fake HTTP/files colocated with fakes in testing.ts. The openai-codex/dollar wording in the pre-spike task text was superseded by spike 15 §0.4 (store key is openai with metadata.accountID; endpoint carries no dollars); architecture.md and milestone-2.md were updated deliberately. Stale "Task 21 grows" draft gone from code (only this history file quotes it); no discoverOpenCode/readOpenCode callers in src/usage or src/cli (task 22 scope, confirmed). review#1-3 findings all hold fixed, including Finite>=0 percent rejection.
+
+Fresh evidence on landed main: bun run check => 340 pass / 0 fail (20 files); rg secret-pattern scan of opencode.ts and both fixtures => no matches; todo check => no problems.
+
+Dispositioned without filing (review#3 agreed, no change requested): live 403 body / real 429 headers unobserved (no key to probe — cannot do better), any-403 mapping (harmless fail-closed direction), http-date 429 path handled but only numeric pinned. Filing any of these would displace milestone-blocking work for no gain.
+
+Next: 22 (usage wiring, all five deps done) and 26 (muse follow-ups; all four refs re-verified exact on landed main: README header lists, README stray <, muse.ts:31 draft comment, muse.ts:150 unimported export). Disjoint file sets (src/usage+cli vs src/sources/muse.ts+README header).
+
 ### @nzila at 2026-10-04 14:58:46 +00:00
 
 Done: Resolved catch-up rebase conflict in `src/sources/README.md` onto 6160e1f (`main`).
