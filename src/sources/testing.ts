@@ -74,14 +74,19 @@ export const fakeCursorKeychain = (raw?: string, failure = false) => {
 }
 
 export const fakeMuseKeychain = (raw?: string, failure = false) => {
-  const calls = { count: 0 }
+  // `count` is reads (the ones that prompt); `exists` is attribute lookups.
+  const calls = { count: 0, exists: 0 }
+  const exists = Effect.sync(() => {
+    calls.exists++
+    return raw !== undefined
+  })
   const read = Effect.suspend(() => {
     calls.count++
     return failure
       ? Effect.fail(new ReadError({ reason: "unreachable", detail: "Keychain unavailable" }))
       : Effect.succeed(Option.fromUndefinedOr(raw))
   })
-  return { calls, layer: Layer.succeed(MuseKeychain, MuseKeychain.of({ read })) }
+  return { calls, layer: Layer.succeed(MuseKeychain, MuseKeychain.of({ exists, read })) }
 }
 
 /** Only supplied files can be read. No file can be written. */

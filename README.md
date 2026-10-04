@@ -39,6 +39,15 @@ openai:acct-example   -       week         19%   6d 2h      cli       0s
   the diagnoses print as JSON instead (failures carry `reason` and `detail`).
   A filter that matches no source prints `No sources match "...".`
   (`[]` with `--json`).
+- `slash-usage --allow-keychain` also reads logins kept behind a macOS
+  Keychain password dialog (Muse keeps its token in the `ai.meta.dev.credentials`
+  item). Without it nothing prompts: such a login is `unknown: needs-approval`
+  under its usual account id, and a hint under the table says how to read it.
+  macOS then asks for your login password once per run; "Always Allow" stops
+  it asking. `"allowKeychain": true` in the config file does the same for
+  every run. A caller such as a web UI can show the `needs-approval` row with a
+  button that re-runs `slash-usage --json --allow-keychain <account>`, so the
+  dialog only appears when someone asked for it.
 - `slash-usage observe --from claude-statusline` reads Claude Code's
   statusline JSON from stdin, records it as a passive snapshot, and prints
   nothing. `--from` only accepts `claude-statusline`; anything else — or

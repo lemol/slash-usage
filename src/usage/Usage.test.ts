@@ -22,6 +22,7 @@ import max from "../sources/testing/claude-max.json"
 import profile from "../sources/testing/claude-profile.json"
 import weeklyOnly from "../sources/testing/codex-app-server-weekly-only.json"
 import codexCredentials from "../sources/testing/codex-credentials.json"
+import museKey from "../sources/testing/muse-key.json"
 import openaiUsage from "../sources/testing/openai-usage.json"
 import piAuth from "../sources/testing/pi-auth.json"
 import {
@@ -428,6 +429,109 @@ describe("live wiring", () => {
           _tag: "opencode",
           dataDir: `${home}/opencode-extra`,
         })
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+  })
+
+  describe("muse Keychain approval", () => {
+    const museAuth = () => ({
+      ".config/muse/auth.json": JSON.stringify({
+        providers: {
+          meta: { mechanism: "oauth", storage: "keychain", user_email: "user@example.com" },
+        },
+      }),
+    })
+    const museKeychain = JSON.stringify({ access_token: "keychain-access-token" })
+    const museId = makeAccountId("muse", "user@example.com")
+    const museReadings = (options?: { readonly allowKeychain?: boolean }) =>
+      Effect.flatMap(Usage, (service) => service.all({ refresh: true, ...options })).pipe(
+        Effect.map((readings) =>
+          readings.filter((reading) => reading.account.id.startsWith("muse:")),
+        ),
+      )
+
+    test("a Keychain login is Unknown needs-approval under its email, and nothing prompts", () =>
+      Effect.gen(function* () {
+        const muse = fakeHttp([])
+        const { usage, provider, home } = yield* live({
+          files: museAuth,
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+          muse: muse.layer,
+          museKeychain,
+        })
+        const readings = yield* museReadings().pipe(Effect.provide(usage), Effect.provide(provider))
+        expect(readings).toEqual([
+          {
+            _tag: "Unknown",
+            account: { id: museId, sources: [{ _tag: "muse", configDir: `${home}/.config/muse` }] },
+            reason: "needs-approval",
+            detail: "Muse token is in the macOS Keychain; reading it shows a password prompt",
+          },
+        ])
+        expect(muse.requests).toHaveLength(0)
+        const diagnoses = yield* sourcesLive().pipe(Effect.provide(usage), Effect.provide(provider))
+        const diagnosis = diagnoses.find(
+          (candidate) =>
+            candidate.source._tag === "muse" &&
+            candidate.source.configDir === `${home}/.config/muse`,
+        )
+        expect(diagnosis?.accounts.map((account) => account.id)).toEqual([museId])
+        expect(diagnosis?.failures.map((failure) => failure.reason)).toEqual(["needs-approval"])
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("allowKeychain on the call reads it under the same id", () =>
+      Effect.gen(function* () {
+        const muse = fakeHttp([{ body: museKey }, { body: museKey }])
+        const { usage, provider } = yield* live({
+          files: museAuth,
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+          muse: muse.layer,
+          museKeychain,
+        })
+        const readings = yield* museReadings({ allowKeychain: true }).pipe(
+          Effect.provide(usage),
+          Effect.provide(provider),
+        )
+        expect(readings).toMatchObject([{ _tag: "Snapshot", account: { id: museId } }])
+        expect(muse.requests.length).toBeGreaterThan(0)
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("allowKeychain in the config file reads it on every call", () =>
+      Effect.gen(function* () {
+        const muse = fakeHttp([{ body: museKey }, { body: museKey }])
+        const { usage, provider } = yield* live({
+          files: museAuth,
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+          muse: muse.layer,
+          museKeychain,
+          config: () => ({ allowKeychain: true }),
+        })
+        const readings = yield* museReadings().pipe(Effect.provide(usage), Effect.provide(provider))
+        expect(readings).toMatchObject([{ _tag: "Snapshot", account: { id: museId } }])
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("without an email in the auth file the row keeps a fallback id", () =>
+      Effect.gen(function* () {
+        const { usage, provider, home } = yield* live({
+          files: () => ({
+            ".config/muse/auth.json": JSON.stringify({
+              providers: { meta: { mechanism: "oauth", storage: "keychain" } },
+            }),
+          }),
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+          museKeychain,
+        })
+        const readings = yield* museReadings().pipe(Effect.provide(usage), Effect.provide(provider))
+        expect(readings).toMatchObject([
+          {
+            _tag: "Unknown",
+            account: { id: `muse:muse:${home}/.config/muse` },
+            reason: "needs-approval",
+          },
+        ])
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
   })
 

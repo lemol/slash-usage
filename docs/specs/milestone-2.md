@@ -175,8 +175,15 @@ when it delivers: the recorded shape, the identity field, the token location
 - **Discovery:** `<configDir>/auth.json`, `configDir` being
   `~/.config/muse`, `XDG_CONFIG_HOME` or `MUSE_AUTH_PATH`; then the
   `ai.meta.dev.credentials` Keychain item when the login keeps the token out
-  of the file. Reads are read-only with a bounded prompt deadline, as with
-  the Claude Code Keychain item. Never the refresh token.
+  of the file. Muse writes that item from its own unsigned binary, so any
+  other reader gets a Keychain password dialog (the no-UI Keychain query flag
+  does not suppress it). The read is therefore opt-in: without
+  `allowKeychain` (config file, `--allow-keychain`, or the `Usage` call
+  option) discovery only checks the item exists by its attributes, which never
+  prompts, and the login is `Unknown{needs-approval}` under the account id
+  from the auth file's `user_email`. With it, the read is read-only, waits two
+  minutes for the person to answer, and is shared for a minute so a run shows
+  at most one dialog. Never the refresh token.
 - **Identity:** `user_email` in the key response (§0.1).
 - **Endpoint:** `POST https://api.meta.ai/muse-code/key` as above, Bearer
   login, redirects refused so the token only reaches that host.

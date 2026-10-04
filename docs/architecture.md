@@ -21,7 +21,9 @@ dashboards can show it, and a person can just run `slash-usage`.
 3. **Read-only toward harnesses.** slash-usage never writes a harness's
    credential store and never refreshes its tokens. Harnesses refresh on their
    own schedule and under their own locks; racing them can log the person out.
-   An expired token is `Unknown{auth-expired}`.
+   An expired token is `Unknown{auth-expired}`. Nor does a read show a system
+   prompt the caller did not ask for: a credential behind a Keychain password
+   dialog is `Unknown{needs-approval}` until the caller allows it.
 4. **Gentle on undocumented endpoints.** Most quota endpoints are
    undocumented and rate-limited. Every process shares one on-disk cache and
    one fetch per account at a time; a 429 backs off.
@@ -60,8 +62,9 @@ dashboards can show it, and a person can just run `slash-usage`.
 - **Snapshot.** `{ account, windows, observedAt, via: "cli" | "endpoint" |
   "files" | "passive", stale: boolean }`.
 - **Reading.** `Snapshot | Unknown{ reason, detail }`, with `reason` one of
-  `no-credential`, `auth-expired`, `unsupported-plan`, `rate-limited`,
-  `shape-changed`, `unreachable`.
+  `no-credential`, `needs-approval`, `auth-expired`, `unsupported-plan`,
+  `rate-limited`, `shape-changed`, `unreachable`. `needs-approval` means the
+  read would show a system prompt the caller has not allowed.
 
 ## Modules
 

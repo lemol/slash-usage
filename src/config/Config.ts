@@ -24,6 +24,8 @@ export const ConfigFile = Schema.Struct({
   // Keys are validated against `AccountId` in `loadConfig`: `Schema.Record`
   // with a patterned key silently drops non-matching keys instead of failing.
   accounts: Schema.optionalKey(Schema.Record(Schema.String, AccountConfig)),
+  /** Read credentials kept behind a Keychain password dialog (Muse's). Default false. */
+  allowKeychain: Schema.optionalKey(Schema.Boolean),
   sources: Schema.optionalKey(
     Schema.Struct({
       "claude-code": Schema.optionalKey(Schema.Array(ExtraClaudeCode)),
@@ -42,6 +44,11 @@ export type ConfigFile = typeof ConfigFile.Type
 export interface ResolvedConfig {
   readonly names: ReadonlyMap<AccountId, string>
   readonly hidden: ReadonlySet<AccountId>
+  /**
+   * Whether a read may show a Keychain password dialog. Off, a login kept
+   * behind one is `Unknown{needs-approval}`.
+   */
+  readonly allowKeychain: boolean
   /** Additional source locations beyond each harness's default. */
   readonly extraClaudeCode: ReadonlyArray<string>
   readonly extraCodex: ReadonlyArray<string>
@@ -55,6 +62,7 @@ export interface ResolvedConfig {
 export const emptyConfig: ResolvedConfig = {
   names: new Map(),
   hidden: new Set(),
+  allowKeychain: false,
   extraClaudeCode: [],
   extraCodex: [],
   extraPi: [],
@@ -77,6 +85,7 @@ export const resolveConfig = (file: ConfigFile): ResolvedConfig => {
   return {
     names,
     hidden,
+    allowKeychain: file.allowKeychain ?? false,
     extraClaudeCode: sources?.["claude-code"]?.map(({ configDir }) => configDir) ?? [],
     extraCodex: sources?.codex?.map(({ home }) => home) ?? [],
     extraPi: sources?.pi?.map(({ agentDir }) => agentDir) ?? [],

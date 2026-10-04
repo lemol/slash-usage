@@ -27,10 +27,29 @@ import {
   readCursor,
   resolveCursor,
 } from "../sources/cursor.ts"
-import { discoverMuse, Muse, MuseKeychain } from "../sources/muse.ts"
+import { discoverMuse, Muse, MuseKeychain, museAuthEmail } from "../sources/muse.ts"
 import { OpenAI } from "../sources/openai.ts"
 import { discoverOpenCode, readOpenCodeGo } from "../sources/opencode.ts"
 import { discoverPi } from "../sources/pi.ts"
+
+/** Options for one `Usage` call. */
+export interface UsageReadOptions extends ReadOptions {
+  /**
+   * Read credentials kept behind a Keychain password dialog for this call, as
+   * `allowKeychain` in the config file does for every call. Without either,
+   * such a login is `Unknown{needs-approval}` and nothing prompts.
+   */
+  readonly allowKeychain?: boolean
+}
+
+/** The config as one call sees it: the call's `allowKeychain` turns it on, never off. */
+const forCall = (
+  config: ResolvedConfig,
+  options?: { readonly allowKeychain?: boolean },
+): ResolvedConfig =>
+  options?.allowKeychain === true && !config.allowKeychain
+    ? { ...config, allowKeychain: true }
+    : config
 
 export interface UsageOptions {
   /** Config file path. Default `$XDG_CONFIG_HOME/slash-usage/config.json`, else `~/.config`. */
@@ -145,11 +164,11 @@ export class Usage extends Context.Service<
   Usage,
   {
     readonly all: (
-      options?: ReadOptions,
+      options?: UsageReadOptions,
     ) => Effect.Effect<ReadonlyArray<Reading>, CacheError | ConfigError>
     readonly snapshot: (
       account: Account,
-      options?: ReadOptions,
+      options?: UsageReadOptions,
     ) => Effect.Effect<Reading, CacheError | ConfigError>
     readonly observe: (snapshot: Snapshot) => Effect.Effect<void, CacheError>
     /**
@@ -157,7 +176,9 @@ export class Usage extends Context.Service<
      * configured locations of each harness. Names from the config apply;
      * hidden accounts are still listed, so the report stays complete.
      */
-    readonly sources: () => Effect.Effect<ReadonlyArray<SourceDiagnosis>, ConfigError>
+    readonly sources: (options?: {
+      readonly allowKeychain?: boolean
+    }) => Effect.Effect<ReadonlyArray<SourceDiagnosis>, ConfigError>
   }
 >()("@lemol/slash-usage/usage/Usage") {
   /**
@@ -232,7 +253,7 @@ export const makeUsage = (deps: UsageDeps, cache: Cache["Service"]) =>
   Usage.of({
     all: (options) =>
       Effect.gen(function* () {
-        const config = yield* deps.loadResolved
+        const config = forCall(yield* deps.loadResolved, options)
         const discovered = yield* deps.discoverAccounts(config)
         const accounts = applyConfig(discovered, config)
         return yield* Effect.forEach(accounts, (account) =>
@@ -241,14 +262,14 @@ export const makeUsage = (deps: UsageDeps, cache: Cache["Service"]) =>
       }),
     snapshot: (account, options) =>
       Effect.gen(function* () {
-        const config = yield* deps.loadResolved
+        const config = forCall(yield* deps.loadResolved, options)
         const named = nameAccount(account, config)
         return yield* cache.read(named, deps.readAccount(named, config), options)
       }),
     observe: (snapshot) => cache.record(snapshot),
-    sources: () =>
+    sources: (options) =>
       Effect.gen(function* () {
-        const config = yield* deps.loadResolved
+        const config = forCall(yield* deps.loadResolved, options)
         const diagnoses = yield* deps.diagnoseSources(config)
         return diagnoses.map((diagnosis) => ({
           ...diagnosis,
@@ -483,7 +504,11 @@ const diagnoseAll = (
       const accounts: Account[] = []
       const failures: ReadError[] = []
       const outcome = yield* Effect.result(
-        discoverMuse(configDir === undefined ? undefined : { configDir, skipKeychain: true }),
+        discoverMuse(
+          configDir === undefined
+            ? { allowKeychain: config.allowKeychain }
+            : { configDir, skipKeychain: true },
+        ),
       )
       const source: Source =
         outcome._tag === "Success"
@@ -491,7 +516,25 @@ const diagnoseAll = (
           : configDir === undefined
             ? yield* defaultSource("muse")
             : { _tag: "muse", configDir }
-      if (outcome._tag === "Failure") {
+      if (outcome._tag === "Failure" && outcome.failure.reason === "needs-approval") {
+        // The token is there but reading it would prompt: the account still
+        // shows, as `Unknown`, under the email the auth file records, so the
+        // row keeps its id (and cached snapshot) once the read is allowed.
+        const failure = outcome.failure
+        const email = yield* museAuthEmail(configDir === undefined ? undefined : { configDir })
+        if (Option.isSome(email)) failures.push(failure)
+        yield* resolveLogin(
+          Option.match(email, {
+            onSome: (value) =>
+              Effect.succeed<Account>({ id: makeAccountId("muse", value), sources: [source] }),
+            onNone: () => Effect.fail(failure),
+          }),
+          "muse",
+          source,
+          accounts,
+          failures,
+        )
+      } else if (outcome._tag === "Failure") {
         failures.push(outcome.failure)
       } else {
         // The key endpoint carries identity and windows together, so resolving
@@ -698,6 +741,7 @@ const readLive = (
               discoverMuse({
                 configDir: source.configDir,
                 skipKeychain: config.extraMuse.includes(source.configDir),
+                allowKeychain: config.allowKeychain,
               }),
               ({ credential, source: museSource }) => muse.read(credential, museSource),
             ),

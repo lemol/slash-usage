@@ -16,8 +16,14 @@ export const Snapshot = Schema.TaggedStruct("Snapshot", {
 })
 export type Snapshot = typeof Snapshot.Type
 
+/**
+ * Why an account could not be read. `needs-approval` means reading would show
+ * a system prompt (a macOS Keychain password dialog) the caller has not
+ * allowed; asking again with the allowance reads it.
+ */
 export const UnknownReason = Schema.Literals([
   "no-credential",
+  "needs-approval",
   "auth-expired",
   "unsupported-plan",
   "rate-limited",

@@ -3,11 +3,12 @@ import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, FileSystem } from "effect"
 import { TestClock } from "effect/testing"
 import type { Account, Snapshot } from "../domain/index.ts"
-import { makeAccountId } from "../domain/index.ts"
+import { makeAccountId, ReadError } from "../domain/index.ts"
 import statusline from "../usage/testing/claude-statusline.json"
 import { testCacheLayer, testLayer, type UsageFakes } from "../usage/testing.ts"
 import type { Usage } from "../usage/Usage.ts"
 import { observeStatusline, report } from "./command.ts"
+import { approvalHint } from "./format.ts"
 
 const start = "2026-10-03T04:00:00Z"
 
@@ -53,6 +54,58 @@ const fakes: UsageFakes = {
       return snapshotAt(account, yield* DateTime.now)
     }),
 }
+
+describe("Keychain approval", () => {
+  const museAccount: Account = {
+    id: makeAccountId("muse", "user@example.com"),
+    sources: [{ _tag: "muse", configDir: "/home/fake/.config/muse" }],
+  }
+  const museFakes: UsageFakes = {
+    accounts: [museAccount],
+    read: (account, config) =>
+      config.allowKeychain
+        ? Effect.flatMap(DateTime.now, (now) => Effect.succeed(snapshotAt(account, now)))
+        : Effect.fail(
+            new ReadError({
+              reason: "needs-approval",
+              detail: "Muse token is in the macOS Keychain; reading it shows a password prompt",
+            }),
+          ),
+  }
+
+  test("a login awaiting approval is unknown, with a hint under the table", () =>
+    run(
+      Effect.gen(function* () {
+        const text = yield* report({})
+        expect(text).toContain("unknown: needs-approval")
+        expect(text.endsWith(approvalHint)).toBe(true)
+      }),
+      museFakes,
+    ))
+
+  test("--json carries the reason and detail, without the hint", () =>
+    run(
+      Effect.gen(function* () {
+        const text = yield* report({ json: true })
+        expect(JSON.parse(text)).toMatchObject([
+          { _tag: "Unknown", account: { id: museAccount.id }, reason: "needs-approval" },
+        ])
+        expect(text).not.toContain(approvalHint)
+      }),
+      museFakes,
+    ))
+
+  test("--allow-keychain reads it", () =>
+    run(
+      Effect.gen(function* () {
+        const text = yield* report({ allowKeychain: true, json: true })
+        expect(JSON.parse(text)).toMatchObject([
+          { _tag: "Snapshot", account: { id: museAccount.id } },
+        ])
+      }),
+      museFakes,
+    ))
+})
 
 describe("report", () => {
   test("a table with one row per account", () =>

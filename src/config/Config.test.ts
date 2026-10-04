@@ -94,6 +94,11 @@ describe("config file schema", () => {
     expect(resolved.extraOpencode).toEqual([])
   })
 
+  test("allowKeychain resolves, and is off by default", () => {
+    expect(resolveConfig({ allowKeychain: true }).allowKeychain).toBe(true)
+    expect(resolveConfig({}).allowKeychain).toBe(false)
+  })
+
   test("a hidden account without a name is still hidden", () => {
     const resolved = resolveConfig({ accounts: { "openai:acct-9": { hidden: true } } })
     expect([...resolved.hidden]).toEqual(["openai:acct-9"])

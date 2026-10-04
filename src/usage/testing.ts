@@ -9,8 +9,11 @@ import { makeUsage, type SourceDiagnosis, Usage } from "./Usage.ts"
 export interface UsageFakes {
   /** Accounts `all` discovers, before config names and hidden flags apply. */
   readonly accounts: ReadonlyArray<Account>
-  /** One account's fetch. Failures become stale snapshots or `Unknown` via the cache. */
-  readonly read: (account: Account) => Effect.Effect<Snapshot, ReadError>
+  /**
+   * One account's fetch, with the config the call sees (`allowKeychain`
+   * included). Failures become stale snapshots or `Unknown` via the cache.
+   */
+  readonly read: (account: Account, config: ResolvedConfig) => Effect.Effect<Snapshot, ReadError>
   readonly config?: ResolvedConfig
 }
 

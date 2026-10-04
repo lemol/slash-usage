@@ -2,10 +2,11 @@ import { Console, DateTime, Effect, Option } from "effect"
 import { Argument, CliError, Command, Flag } from "effect/cli"
 import { providerOf } from "../domain/index.ts"
 import { fromClaudeStatusline, type SourceDiagnosis, Usage } from "../usage/index.ts"
-import { formatSources, formatTable, locationOf, readingsJson } from "./format.ts"
+import { approvalHint, formatSources, formatTable, locationOf, readingsJson } from "./format.ts"
 
 export interface ReportOptions {
   readonly account?: string | undefined
+  readonly allowKeychain?: boolean | undefined
   readonly json?: boolean | undefined
   readonly refresh?: boolean | undefined
   readonly sources?: boolean | undefined
@@ -40,7 +41,7 @@ const sourcesJson = (diagnoses: ReadonlyArray<SourceDiagnosis>): string =>
 
 /**
  * Renders the report for `slash-usage [account] [--json] [--refresh]
- * [--sources]`. Exit 0 covers every rendered report, even all-`Unknown` ones;
+ * [--sources] [--allow-keychain]`. Exit 0 covers every rendered report, even all-`Unknown` ones;
  * failures are unreadable config or cache, not unknown accounts. The
  * `[account]` filter matches a source's tag, location, or account id or name;
  * with `--json` a filter that matches nothing prints `[]` so the output
@@ -48,8 +49,9 @@ const sourcesJson = (diagnoses: ReadonlyArray<SourceDiagnosis>): string =>
  */
 export const report = Effect.fnUntraced(function* (options: ReportOptions) {
   const service = yield* Usage
+  const allowKeychain = options.allowKeychain === true ? { allowKeychain: true } : {}
   if (options.sources === true) {
-    const diagnoses = yield* service.sources()
+    const diagnoses = yield* service.sources(allowKeychain)
     const filtered = diagnoses.filter((diagnosis) =>
       matches(options.account, [
         diagnosis.source._tag,
@@ -62,7 +64,10 @@ export const report = Effect.fnUntraced(function* (options: ReportOptions) {
     }
     return options.json === true ? sourcesJson(filtered) : formatSources(filtered)
   }
-  const readings = yield* service.all(options.refresh === true ? { refresh: true } : undefined)
+  const readings = yield* service.all({
+    ...(options.refresh === true && { refresh: true }),
+    ...allowKeychain,
+  })
   const filtered = readings.filter((reading) =>
     matches(options.account, [reading.account.id, reading.account.name]),
   )
@@ -70,7 +75,11 @@ export const report = Effect.fnUntraced(function* (options: ReportOptions) {
     return `No accounts match "${options.account}".`
   }
   if (options.json === true) return readingsJson(filtered)
-  return formatTable(filtered, yield* DateTime.now)
+  const text = formatTable(filtered, yield* DateTime.now)
+  const awaiting = filtered.some(
+    (reading) => reading._tag === "Unknown" && reading.reason === "needs-approval",
+  )
+  return awaiting ? `${text}\n\n${approvalHint}` : text
 })
 
 /**
@@ -122,11 +131,18 @@ const root = Command.make(
       Flag.withDescription("Show every source, what it found, and why not"),
       Flag.withDefault(false),
     ),
+    allowKeychain: Flag.Boolean("allow-keychain").pipe(
+      Flag.withDescription(
+        "Read logins kept in the macOS Keychain (Muse); macOS may ask for your password",
+      ),
+      Flag.withDefault(false),
+    ),
   },
   (config) =>
     Effect.flatMap(
       report({
         account: Option.getOrUndefined(config.account),
+        allowKeychain: config.allowKeychain,
         json: config.json,
         refresh: config.refresh,
         sources: config.sources,

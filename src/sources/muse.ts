@@ -63,10 +63,18 @@ export const MuseKeyResponse = Schema.Struct({
 })
 export type MuseKeyResponse = typeof MuseKeyResponse.Type
 
-/** Read-only macOS credential access, replaceable without ever touching a real Keychain. */
+const keychainService = "ai.meta.dev.credentials"
+
+/**
+ * Read-only macOS credential access, replaceable without ever touching a real
+ * Keychain. Muse writes its item from its own binary, so `read` shows a
+ * Keychain password dialog unless the person chose "Always Allow"; `exists`
+ * looks at the item's attributes only and never prompts.
+ */
 export class MuseKeychain extends Context.Service<
   MuseKeychain,
   {
+    readonly exists: Effect.Effect<boolean, ReadError>
     readonly read: Effect.Effect<Option.Option<string>, ReadError>
   }
 >()("@lemol/slash-usage/sources/MuseKeychain") {
@@ -74,36 +82,47 @@ export class MuseKeychain extends Context.Service<
     MuseKeychain,
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-      const read = Effect.gen(function* () {
+      const unreadable = () =>
+        new ReadError({ reason: "unreachable", detail: "Muse Keychain item could not be read" })
+      const exists = Effect.gen(function* () {
+        if (process.platform !== "darwin") return false
+        const handle = yield* spawner.spawn(
+          ChildProcess.make("/usr/bin/security", ["find-generic-password", "-s", keychainService], {
+            stdout: "ignore",
+            stderr: "ignore",
+          }),
+        )
+        const exit = yield* handle.exitCode
+        if (exit === 44) return false
+        if (exit !== 0) return yield* unreadable()
+        return true
+      }).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.mapError(unreadable))
+      // A person types the login password into the dialog, so the bound is
+      // generous. The outcome, a refusal included, is shared for a minute so
+      // discovery and the read that follows show at most one dialog.
+      const read = yield* Effect.gen(function* () {
         if (process.platform !== "darwin") return Option.none<string>()
         const handle = yield* spawner.spawn(
           ChildProcess.make(
             "/usr/bin/security",
-            ["find-generic-password", "-s", "ai.meta.dev.credentials", "-w"],
-            { stderr: "ignore" },
+            ["find-generic-password", "-s", keychainService, "-w"],
+            {
+              stderr: "ignore",
+            },
           ),
         )
         const output = yield* Stream.mkString(Stream.decodeText(handle.stdout))
         const exit = yield* handle.exitCode
         if (exit === 44) return Option.none<string>()
-        if (exit !== 0)
-          return yield* new ReadError({
-            reason: "unreachable",
-            detail: "Muse Keychain item could not be read",
-          })
+        if (exit !== 0) return yield* unreadable()
         return Option.some(output)
       }).pipe(
         Effect.scoped,
-        Effect.timeout("5 seconds"),
-        Effect.mapError(
-          () =>
-            new ReadError({
-              reason: "unreachable",
-              detail: "Muse Keychain item could not be read",
-            }),
-        ),
+        Effect.timeout("2 minutes"),
+        Effect.mapError(unreadable),
+        Effect.cachedWithTTL("1 minute"),
       )
-      return MuseKeychain.of({ read })
+      return MuseKeychain.of({ exists, read })
     }),
   )
 }
@@ -116,6 +135,11 @@ export type MuseCredential = typeof MuseCredential.Type
 export interface MuseOptions {
   readonly configDir?: string
   readonly skipKeychain?: boolean
+  /**
+   * Read the Keychain item even though it shows a password dialog. Without
+   * it a login kept there is `needs-approval`, and nothing prompts.
+   */
+  readonly allowKeychain?: boolean
 }
 
 export interface MuseLogin {
@@ -162,6 +186,7 @@ const MuseMetaAuth = Schema.Struct({
   access_token: Schema.optionalKey(Schema.String),
   mechanism: Schema.optionalKey(Schema.String),
   storage: Schema.optionalKey(Schema.Unknown),
+  user_email: Schema.optionalKey(Schema.String),
 }).pipe(
   Schema.refine(
     (meta): meta is typeof meta =>
@@ -183,7 +208,8 @@ const MuseKeychainSecret = Schema.Struct({
   access_token: Schema.optionalKey(Schema.String),
 })
 
-export const discoverMuse = Effect.fnUntraced(function* (options?: MuseOptions) {
+/** The auth file's location and its `meta` login, decoded. */
+const readMuseAuth = Effect.fnUntraced(function* (options?: MuseOptions) {
   const path = yield* Path.Path
   const configError = () =>
     new ReadError({
@@ -239,7 +265,26 @@ export const discoverMuse = Effect.fnUntraced(function* (options?: MuseOptions) 
     Effect.mapError((error) => shapeError("Muse auth file", error)),
   )
 
-  const meta = authFile.providers.meta
+  return { sourceConfigDir, meta: authFile.providers.meta }
+})
+
+/**
+ * The login's email as the auth file records it, when it does. It names the
+ * account of a login whose token cannot be read without a prompt, so the row
+ * keeps the id the key endpoint gives once the read is allowed.
+ */
+export const museAuthEmail = (options?: MuseOptions) =>
+  readMuseAuth(options).pipe(
+    Effect.map(({ meta }) =>
+      meta.user_email !== undefined && meta.user_email.trim() !== ""
+        ? Option.some(meta.user_email)
+        : Option.none<string>(),
+    ),
+    Effect.orElseSucceed(() => Option.none<string>()),
+  )
+
+export const discoverMuse = Effect.fnUntraced(function* (options?: MuseOptions) {
+  const { sourceConfigDir, meta } = yield* readMuseAuth(options)
 
   if (meta.mechanism !== undefined && meta.mechanism !== "oauth") {
     return yield* new ReadError({
@@ -271,6 +316,18 @@ export const discoverMuse = Effect.fnUntraced(function* (options?: MuseOptions) 
   }
 
   const kc = yield* MuseKeychain
+  if (options?.allowKeychain !== true) {
+    if (yield* kc.exists) {
+      return yield* new ReadError({
+        reason: "needs-approval",
+        detail: "Muse token is in the macOS Keychain; reading it shows a password prompt",
+      })
+    }
+    return yield* new ReadError({
+      reason: "no-credential",
+      detail: "Muse auth file has no access token",
+    })
+  }
   const item = yield* kc.read
   if (Option.isNone(item)) {
     return yield* new ReadError({

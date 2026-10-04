@@ -98,10 +98,12 @@ export const formatSources = (diagnoses: ReadonlyArray<SourceDiagnosis>): string
   const rows = diagnoses.map((diagnosis) => {
     const parts: string[] = []
     // A fallback account is the login that would not resolve, not a resolved
-    // login: only `ok` when at least one account really resolved here.
-    const resolved = diagnosis.accounts.some(
-      (account) => account.id !== fallbackAccountId(providerOf(account.id), diagnosis.source),
-    )
+    // login: only `ok` when at least one account really resolved here. A
+    // login awaiting Keychain approval has its account but no token yet.
+    const resolved =
+      diagnosis.accounts.some(
+        (account) => account.id !== fallbackAccountId(providerOf(account.id), diagnosis.source),
+      ) && !diagnosis.failures.some((failure) => failure.reason === "needs-approval")
     if (resolved) parts.push("ok")
     for (const failure of diagnosis.failures) parts.push(`${failure.reason}: ${failure.detail}`)
     if (diagnosis.unsupported.length > 0) {
@@ -119,6 +121,10 @@ export const formatSources = (diagnoses: ReadonlyArray<SourceDiagnosis>): string
   })
   return table(["source", "location", "account", "status"], rows)
 }
+
+/** Shown under a report whose rows include a login awaiting Keychain approval. */
+export const approvalHint =
+  'Some logins are in the macOS Keychain. Run again with --allow-keychain to read them; macOS asks for your login password, and "Always Allow" stops it asking again.'
 
 const ReadingsJson = Schema.toCodecJson(Schema.Array(Reading))
 

@@ -26,6 +26,7 @@ import {
   MuseCredential,
   MuseKeychain,
   MuseKeyResponse,
+  museAuthEmail,
   readMuse,
 } from "./muse.ts"
 import key from "./testing/muse-key.json"
@@ -179,7 +180,7 @@ test("a file without a token reads the Keychain access token", async () => {
       providers: { meta: { mechanism: "oauth", storage: "keychain" } },
     }),
   })
-  const login = await run(discoverMuse(), {
+  const login = await run(discoverMuse({ allowKeychain: true }), {
     files,
     keychain: fakeMuseKeychain(keychainSecret),
     env: { HOME: home },
@@ -195,7 +196,7 @@ test("a Keychain item with only an API key is unsupported-plan", async () => {
       providers: { meta: { storage: "keychain" } },
     }),
   })
-  const result = await run(Effect.result(discoverMuse()), {
+  const result = await run(Effect.result(discoverMuse({ allowKeychain: true })), {
     files,
     keychain: fakeMuseKeychain(JSON.stringify({ api_key: "api-key-placeholder" })),
     env: { HOME: home },
@@ -244,23 +245,110 @@ test("uses a fixed read-only security command", async () => {
 })
 
 const macTest = process.platform === "darwin" ? test : test.skip
-macTest("stops waiting five seconds after the Keychain prompt", async () => {
+macTest("waits two minutes for a person to answer the Keychain prompt", async () => {
   const security = fakeSecurity("", 0, true)
   const result = await Effect.gen(function* () {
     const fiber = yield* Effect.forkChild(
       Effect.flatMap(MuseKeychain, (kc) => Effect.result(kc.read)),
     )
-    yield* TestClock.adjust("5 seconds")
-    return yield* Fiber.join(fiber)
+    yield* TestClock.adjust("1 minute")
+    const early = fiber.pollUnsafe()
+    yield* TestClock.adjust("1 minute")
+    return { early, outcome: yield* Fiber.join(fiber) }
   }).pipe(
     Effect.provide(MuseKeychain.layer.pipe(Layer.provide(security.layer))),
     Effect.provide(TestClock.layer()),
     Effect.runPromise,
   )
-  expect(result).toMatchObject({
+  expect(result.early).toBeUndefined()
+  expect(result.outcome).toMatchObject({
     _tag: "Failure",
     failure: { reason: "unreachable", detail: "Muse Keychain item could not be read" },
   })
+})
+
+macTest("shares one Keychain read, so a run prompts at most once", async () => {
+  const security = fakeSecurity(keychainSecret)
+  await Effect.gen(function* () {
+    const kc = yield* MuseKeychain
+    yield* kc.read
+    yield* kc.read
+  }).pipe(Effect.provide(MuseKeychain.layer.pipe(Layer.provide(security.layer))), Effect.runPromise)
+  expect(security.commands).toHaveLength(1)
+})
+
+macTest("looks the item up by its attributes only, which never prompts", async () => {
+  const security = fakeSecurity("REDACTED-attributes")
+  const present = await Effect.flatMap(MuseKeychain, (kc) => kc.exists).pipe(
+    Effect.provide(MuseKeychain.layer.pipe(Layer.provide(security.layer))),
+    Effect.runPromise,
+  )
+  expect(present).toBe(true)
+  expect(security.commands[0]).toMatchObject({
+    command: "/usr/bin/security",
+    args: ["find-generic-password", "-s", "ai.meta.dev.credentials"],
+    options: { stdout: "ignore", stderr: "ignore" },
+  })
+})
+
+macTest("an absent item does not exist", async () => {
+  const security = fakeSecurity("", 44)
+  const present = await Effect.flatMap(MuseKeychain, (kc) => kc.exists).pipe(
+    Effect.provide(MuseKeychain.layer.pipe(Layer.provide(security.layer))),
+    Effect.runPromise,
+  )
+  expect(present).toBe(false)
+})
+
+test("a Keychain login needs approval and nothing prompts", async () => {
+  const keychain = fakeMuseKeychain(keychainSecret)
+  const result = await run(Effect.result(discoverMuse()), {
+    files: fakeFiles({
+      [`${home}/.config/muse/auth.json`]: JSON.stringify({
+        providers: { meta: { mechanism: "oauth", storage: "keychain" } },
+      }),
+    }),
+    keychain,
+    env: { HOME: home },
+  })
+  expect(result).toMatchObject({
+    _tag: "Failure",
+    failure: {
+      reason: "needs-approval",
+      detail: "Muse token is in the macOS Keychain; reading it shows a password prompt",
+    },
+  })
+  expect(keychain.calls).toEqual({ count: 0, exists: 1 })
+})
+
+test("without approval, a token-less file and no Keychain item is no-credential", async () => {
+  const keychain = fakeMuseKeychain()
+  const result = await run(Effect.result(discoverMuse()), {
+    files: fakeFiles({
+      [`${home}/.config/muse/auth.json`]: JSON.stringify({
+        providers: { meta: { mechanism: "oauth", storage: "keychain" } },
+      }),
+    }),
+    keychain,
+    env: { HOME: home },
+  })
+  expect(result).toMatchObject({
+    _tag: "Failure",
+    failure: { reason: "no-credential", detail: "Muse auth file has no access token" },
+  })
+  expect(keychain.calls.count).toBe(0)
+})
+
+test("the auth file's email names a login awaiting approval", async () => {
+  const files = fakeFiles({
+    [`${home}/.config/muse/auth.json`]: JSON.stringify({
+      providers: { meta: { mechanism: "oauth", user_email: "user@example.com" } },
+    }),
+    "/blank/auth.json": JSON.stringify({ providers: { meta: { user_email: " " } } }),
+  })
+  expect(await run(museAuthEmail(), { files })).toEqual(Option.some("user@example.com"))
+  expect(await run(museAuthEmail({ configDir: "/blank" }), { files })).toEqual(Option.none())
+  expect(await run(museAuthEmail({ configDir: "/absent" }), { files })).toEqual(Option.none())
 })
 
 const tokenLess = {
@@ -301,7 +389,7 @@ test("an access token without mechanism is shape-changed", async () => {
 })
 
 test("a Keychain failure surfaces unreachable", async () => {
-  const result = await run(Effect.result(discoverMuse()), {
+  const result = await run(Effect.result(discoverMuse({ allowKeychain: true })), {
     files: fakeFiles(tokenLess),
     keychain: fakeMuseKeychain(undefined, true),
     env: { HOME: home },
@@ -310,7 +398,7 @@ test("a Keychain failure surfaces unreachable", async () => {
 })
 
 test("an empty Keychain after a token-less file is no-credential", async () => {
-  const result = await run(Effect.result(discoverMuse()), {
+  const result = await run(Effect.result(discoverMuse({ allowKeychain: true })), {
     files: fakeFiles(tokenLess),
     keychain: fakeMuseKeychain(),
     env: { HOME: home },
