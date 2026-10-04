@@ -1,6 +1,8 @@
 import {
   Config,
   Context,
+  DateTime,
+  Duration,
   Effect,
   FileSystem,
   Layer,
@@ -10,8 +12,18 @@ import {
   SchemaIssue,
   Stream,
 } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { ReadError, type Source } from "../domain/index.ts"
+import {
+  type Account,
+  classifySpan,
+  makeAccountId,
+  ReadError,
+  type Snapshot,
+  type Source,
+  usedRatio,
+  type Window,
+} from "../domain/index.ts"
 
 /**
  * Draft decode of `POST https://api.meta.ai/muse-code/key` from the task 12
@@ -20,9 +32,9 @@ import { ReadError, type Source } from "../domain/index.ts"
  * full source: discovery, identity, endpoint fetch and window mapping.
  */
 const MuseUsageWindow = Schema.Struct({
-  used_percent: Schema.Number,
-  window_duration_mins: Schema.optionalKey(Schema.Number),
-  resets_at: Schema.optionalKey(Schema.Number),
+  used_percent: Schema.Finite,
+  window_duration_mins: Schema.optionalKey(Schema.Finite),
+  resets_at: Schema.optionalKey(Schema.Finite),
 })
 
 export const MuseKeyResponse = Schema.Struct({
@@ -297,4 +309,190 @@ export const discoverMuse = Effect.fnUntraced(function* (options?: MuseOptions) 
     reason: "no-credential",
     detail: "Muse auth file has no access token",
   })
+})
+
+const seconds = Schema.decodeUnknownOption(
+  Schema.NumberFromString.pipe(Schema.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0))),
+)
+const instant = Schema.decodeUnknownOption(Schema.DateTimeUtcFromString)
+const httpDate = Schema.decodeUnknownOption(
+  Schema.String.check(
+    Schema.isPattern(
+      /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/,
+    ),
+  ),
+)
+
+export class Muse extends Context.Service<
+  Muse,
+  {
+    readonly read: (
+      credential: MuseCredential,
+      source: Extract<Source, { readonly _tag: "muse" }>,
+    ) => Effect.Effect<Snapshot, ReadError>
+  }
+>()("@lemol/slash-usage/sources/Muse") {
+  static readonly layer = Layer.effect(
+    Muse,
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient
+      const read = Effect.fnUntraced(function* (
+        credential: MuseCredential,
+        source: Extract<Source, { readonly _tag: "muse" }>,
+      ) {
+        const request = HttpClientRequest.post("https://api.meta.ai/muse-code/key").pipe(
+          HttpClientRequest.bearerToken(credential.accessToken),
+          HttpClientRequest.setHeader("x-api-version", "1.0.0"),
+          HttpClientRequest.bodyJsonUnsafe({ onboard: false }),
+        )
+        const response = yield* client.execute(request).pipe(
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+          Effect.mapError(
+            () => new ReadError({ reason: "unreachable", detail: "Muse key request failed" }),
+          ),
+          Effect.timeout("15 seconds"),
+          Effect.catchTag("TimeoutError", () =>
+            Effect.fail(
+              new ReadError({ reason: "unreachable", detail: "Muse key request timed out" }),
+            ),
+          ),
+        )
+
+        if (response.status >= 300 && response.status < 400) {
+          return yield* new ReadError({
+            reason: "unreachable",
+            detail: "Muse key refused a redirect",
+          })
+        }
+        if (response.status === 401) {
+          return yield* new ReadError({
+            reason: "auth-expired",
+            detail: "Muse key rejected the OAuth token",
+          })
+        }
+        if (response.status === 403) {
+          return yield* new ReadError({
+            reason: "unsupported-plan",
+            detail: "Muse key access is forbidden",
+          })
+        }
+        if (response.status === 429) {
+          const raw = response.headers["retry-after"]?.trim()
+          const now = yield* DateTime.now
+          const delay =
+            raw === undefined
+              ? Option.none()
+              : Option.match(seconds(raw), {
+                  onSome: (sec) => Option.some(Duration.seconds(sec)),
+                  onNone: () =>
+                    Option.map(Option.flatMap(httpDate(raw), instant), (at) =>
+                      Duration.millis(
+                        Math.max(0, DateTime.toEpochMillis(at) - DateTime.toEpochMillis(now)),
+                      ),
+                    ),
+                })
+          return yield* new ReadError({
+            reason: "rate-limited",
+            detail: "Muse key returned HTTP 429",
+            ...(Option.isSome(delay) && { retryAfter: delay.value }),
+          })
+        }
+        if (response.status < 200 || response.status >= 300) {
+          return yield* new ReadError({
+            reason: "unreachable",
+            detail: `Muse key returned HTTP ${response.status}`,
+          })
+        }
+
+        const body = yield* response.json.pipe(
+          Effect.mapError(
+            () =>
+              new ReadError({
+                reason: "shape-changed",
+                detail: "Muse key did not return readable JSON",
+              }),
+          ),
+        )
+
+        const decoded = yield* Schema.decodeUnknownEffect(MuseKeyResponse)(body).pipe(
+          Effect.mapError((error) => shapeError("Muse key", error)),
+        )
+
+        if (decoded.is_subs_active === false) {
+          return yield* new ReadError({
+            reason: "unsupported-plan",
+            detail: "Muse subscription is inactive",
+          })
+        }
+        if (decoded.is_subs_active !== true) {
+          return yield* new ReadError({
+            reason: "shape-changed",
+            detail: "Muse key: is_subs_active is absent",
+          })
+        }
+        if (!decoded.user_email || decoded.user_email.trim() === "") {
+          return yield* new ReadError({
+            reason: "shape-changed",
+            detail: "Muse key: user_email is absent",
+          })
+        }
+
+        const windows: Window[] = []
+        if (decoded.subs_usage?.window !== undefined) {
+          const w = decoded.subs_usage.window
+          const span =
+            w.window_duration_mins === undefined
+              ? "5h"
+              : classifySpan(Duration.minutes(w.window_duration_mins))
+          windows.push({
+            span,
+            usedRatio: usedRatio(w.used_percent, "percent"),
+            ...(w.resets_at !== undefined && { resetsAt: DateTime.fromEpochSeconds(w.resets_at) }),
+          })
+        }
+        if (decoded.subs_usage?.weekly !== undefined) {
+          const w = decoded.subs_usage.weekly
+          windows.push({
+            span: "week",
+            usedRatio: usedRatio(w.used_percent, "percent"),
+            ...(w.resets_at !== undefined && { resetsAt: DateTime.fromEpochSeconds(w.resets_at) }),
+          })
+        }
+
+        if (windows.length === 0) {
+          return yield* new ReadError({
+            reason: "unsupported-plan",
+            detail: "Muse reported no quota windows",
+          })
+        }
+
+        const plan =
+          decoded.subs_tier_name && decoded.subs_tier_name.trim() !== ""
+            ? decoded.subs_tier_name
+            : undefined
+
+        const account: Account = {
+          id: makeAccountId("muse", decoded.user_email),
+          sources: [source],
+          ...(plan !== undefined && { plan }),
+        }
+
+        return {
+          _tag: "Snapshot" as const,
+          account,
+          windows,
+          observedAt: yield* DateTime.now,
+          via: "endpoint" as const,
+          stale: false,
+        }
+      })
+      return Muse.of({ read })
+    }),
+  )
+}
+
+export const readMuse = Effect.fnUntraced(function* (options?: MuseOptions) {
+  const login = yield* discoverMuse(options)
+  const muse = yield* Muse
+  return yield* muse.read(login.credential, login.source)
 })

@@ -8,7 +8,7 @@ import {
 import { type ChildProcess, ChildProcessSpawner } from "effect/process"
 import { ReadError } from "../domain/index.ts"
 import { Keychain } from "./claude-code.ts"
-<import { CursorKeychain } from "./cursor.ts"
+import { CursorKeychain } from "./cursor.ts"
 import { MuseKeychain } from "./muse.ts"
 
 export interface FakeResponse {

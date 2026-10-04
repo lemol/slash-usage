@@ -29,11 +29,13 @@ export {
 } from "./cursor.ts"
 export {
   discoverMuse,
+  Muse,
   MuseCredential,
   MuseKeychain,
   MuseKeyResponse,
   type MuseLogin,
   type MuseOptions,
+  readMuse,
 } from "./muse.ts"
 export { OpenAI, OpenAICredential } from "./openai.ts"
 export { OpenCodeAuthStore, OpenCodeGoUsage } from "./opencode.ts"

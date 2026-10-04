@@ -96,7 +96,7 @@ every supported login and returns each snapshot. A failing login does not hide
 the others; with no successful read the first failure is reported, or
 `no-credential` when the store holds no supported login.
 
-`discoverCursor({ userDir? })` returns a `cursor` source with the editor
+<`discoverCursor({ userDir? })` returns a `cursor` source with the editor
 session and the CLI agent token. The editor login is read from
 `<userDir>/globalStorage/state.vscdb` (`cursorAuth/accessToken`) through a
 read-only `sqlite3` subprocess (`file:…?mode=ro`, never the refresh token);
@@ -118,3 +118,5 @@ unscoped fallback, and the `on-demand` dollar cap); a missing pool stays
 absent and zero windows is `unsupported-plan`. The Grok Bot lane (`POST
 …/get-sand-usage-status`) is best effort and never fails the monthly bars.
 HTTP 429 preserves numeric or IMF-fixdate `Retry-After`.
+
+`discoverMuse({ configDir?, skipKeychain? })` reads `<configDir>/auth.json` (`MUSE_AUTH_PATH`, else an absolute `$XDG_CONFIG_HOME/muse/auth.json`, else `$HOME/.config/muse/auth.json`). `MUSE_AUTH_PATH` is the file; the source records its directory. A token-less file then reads Keychain item `ai.meta.dev.credentials`, unless `skipKeychain`. The access token is redacted and refresh tokens are discarded. An API-key login is `ReadError` `unsupported-plan`. `Muse.read` POSTs `https://api.meta.ai/muse-code/key` with `{"onboard":false}`, `x-api-version: 1.0.0`, and the bearer token; redirects are refused; the bound is 15 seconds. Identity is `user_email`. `subs_usage.window` is rolling and `subs_usage.weekly` is weekly. `readMuse` composes the two. Failures stay `ReadError` until Usage maps them.
