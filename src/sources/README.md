@@ -1,6 +1,6 @@
 # sources
 
-One file per source (`claude-code`, `codex`, `pi`, `muse`, `cursor`, `antigravity`): discover credentials,
+One file per source (`claude-code`, `codex`, `pi`, `muse`, `cursor`, `antigravity`, `opencode`): discover credentials,
 resolve each to an `AccountId`, fetch windows in the order cli, endpoint,
 files. Endpoint fetchers belong to their provider so any source holding its
 credential can use them. Recorded, scrubbed fixtures live in `testing/`.
@@ -9,7 +9,7 @@ Imports `domain` only. Never writes a harness credential, never refreshes a
 token.
 
 Claude Code discovery, Anthropic provider, Codex source, OpenAI provider,
-pi source, Muse source, Cursor source and Antigravity source are implemented (tasks 04–06, 18–20).
+pi source, Muse source, Cursor source, Antigravity source and OpenCode source are implemented (tasks 04–06, 18–21).
 
 `discoverClaudeCode({ configDir?, skipKeychain? })` returns a source and a redacted credential.
 It reads the `Claude Code-credentials` Keychain item first, falling back to
