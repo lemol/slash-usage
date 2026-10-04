@@ -73,10 +73,43 @@ const museAuthPath = (): string => {
 
 const museLoggedIn = (): boolean => {
   const store = readJson(museAuthPath()) as
-    | { providers?: { meta?: { access_token?: unknown } } }
+    | { providers?: { meta?: { mechanism?: unknown; access_token?: unknown } } }
     | undefined
-  const token = store?.providers?.meta?.access_token
-  return typeof token === "string" && token.length > 0
+  const meta = store?.providers?.meta
+  // Muse rejects API-key mechanisms before it constructs a subscription account.
+  return (
+    meta?.mechanism === "oauth" &&
+    typeof meta.access_token === "string" &&
+    meta.access_token.trim() !== ""
+  )
+}
+
+// Cursor and Antigravity derive their account IDs from a JWT `sub`; a present
+// but undecodable token cannot yield a provider reading. This inspects only
+// the payload locally and never returns the token or its claims.
+const hasJwtSub = (token: string): boolean => {
+  try {
+    const payload = token
+      .trim()
+      .split(".")[1]
+      ?.replace(/[\n\r]/g, "")
+    if (
+      payload === undefined ||
+      payload.length % 4 === 1 ||
+      !/^[-_A-Z0-9]*?={0,2}$/i.test(payload)
+    ) {
+      return false
+    }
+    const claims: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"))
+    return (
+      typeof claims === "object" &&
+      claims !== null &&
+      typeof (claims as { sub?: unknown }).sub === "string" &&
+      (claims as { sub: string }).sub.length > 0
+    )
+  } catch {
+    return false
+  }
 }
 
 const cursorLoggedIn = (): boolean => {
@@ -95,9 +128,15 @@ const cursorLoggedIn = (): boolean => {
       [`file:${db}?mode=ro`, "SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessToken';"],
       { timeout: 5_000, stdio: ["ignore", "pipe", "ignore"] },
     )
-    // Any stored session value counts: discovery defines the account from
-    // the locally decoded `sub` and never checks expiry up front.
-    return output.toString().trim().length > 0
+    const stored = output.toString().trim()
+    // Cursor supports both JSON-string and raw JWT values, but only a JWT
+    // whose payload has `sub` can construct a Cursor account.
+    try {
+      const json: unknown = JSON.parse(stored)
+      return typeof json === "string" && hasJwtSub(json)
+    } catch {
+      return hasJwtSub(stored)
+    }
   } catch {
     return false
   }
@@ -108,14 +147,11 @@ const antigravityLoggedIn = (): boolean => {
   const token = readJson(join(geminiDir, "antigravity-cli", "antigravity-oauth-token")) as
     | { id_token?: unknown }
     | undefined
-  if (typeof token?.id_token === "string" && token.id_token.trim() !== "") return true
-  const creds = readJson(join(geminiDir, "oauth_creds.json")) as
-    | { id_token?: unknown; access_token?: unknown }
-    | undefined
-  return (
-    (typeof creds?.id_token === "string" && creds.id_token.trim() !== "") ||
-    (typeof creds?.access_token === "string" && creds.access_token.trim() !== "")
-  )
+  if (typeof token?.id_token === "string" && hasJwtSub(token.id_token)) return true
+  const creds = readJson(join(geminiDir, "oauth_creds.json")) as { id_token?: unknown } | undefined
+  // The access token is only a request fallback; discovery still needs the
+  // identity-bearing id_token before it can yield an Antigravity account.
+  return typeof creds?.id_token === "string" && hasJwtSub(creds.id_token)
 }
 
 const openCodeDataDir = (): string => {
