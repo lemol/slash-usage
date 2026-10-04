@@ -1,6 +1,6 @@
 # sources
 
-One file per source (`claude-code`, `codex`, `pi`, `cursor`): discover credentials,
+One file per source (`claude-code`, `codex`, `pi`, `cursor`, `antigravity`): discover credentials,
 resolve each to an `AccountId`, fetch windows in the order cli, endpoint,
 files. Endpoint fetchers belong to their provider so any source holding its
 credential can use them. Recorded, scrubbed fixtures live in `testing/`.
@@ -9,7 +9,7 @@ Imports `domain` only. Never writes a harness credential, never refreshes a
 token.
 
 Claude Code discovery, Anthropic provider, Codex source, OpenAI provider,
-pi source and Cursor source are implemented (tasks 04–06, 19).
+pi source, Cursor source and Antigravity source are implemented (tasks 04–06, 19, 20).
 
 `discoverClaudeCode({ configDir?, skipKeychain? })` returns a source and a redacted credential.
 It reads the `Claude Code-credentials` Keychain item first, falling back to
@@ -120,3 +120,14 @@ absent and zero windows is `unsupported-plan`. The Grok Bot lane (`POST
 HTTP 429 preserves numeric or IMF-fixdate `Retry-After`.
 
 `discoverMuse({ configDir?, skipKeychain? })` reads `<configDir>/auth.json` (`MUSE_AUTH_PATH`, else an absolute `$XDG_CONFIG_HOME/muse/auth.json`, else `$HOME/.config/muse/auth.json`). `MUSE_AUTH_PATH` is the file; the source records its directory. A token-less file then reads Keychain item `ai.meta.dev.credentials`, unless `skipKeychain`. The access token is redacted and refresh tokens are discarded. An API-key login is `ReadError` `unsupported-plan`. `Muse.read` POSTs `https://api.meta.ai/muse-code/key` with `{"onboard":false}`, `x-api-version: 1.0.0`, and the bearer token; redirects are refused; the bound is 15 seconds. Identity is `user_email`. `subs_usage.window` is rolling and `subs_usage.weekly` is weekly. `readMuse` composes the two. Failures stay `ReadError` until Usage maps them.
+
+`discoverAntigravity({ geminiDir?, agyBinary? })` returns an `antigravity` source
+with identity derived from the `sub` claim of the `id_token` in
+`<geminiDir>/antigravity-cli/antigravity-oauth-token`, falling back to
+`<geminiDir>/oauth_creds.json`. `geminiDir` defaults to `$HOME/.gemini`.
+
+`resolveAntigravity(discovery)` builds the `google-antigravity:<sub>` account.
+`readAntigravity(options?)` executes CLI first: spawning `agy -p "/usage"
+--output-format json`, mapping groups and buckets with inverted `usedRatio`
+(`1 - remaining`), falling through to the Cloud Code Assist
+`retrieveUserQuota` endpoint fallback when `agy` execution fails.

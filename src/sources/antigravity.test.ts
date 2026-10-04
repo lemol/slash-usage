@@ -1,7 +1,99 @@
 import { describe, expect, test } from "bun:test"
-import { Schema } from "effect"
-import { AntigravityUsage } from "./antigravity.ts"
+import { ConfigProvider, Effect, type FileSystem, Path, Redacted, Schema } from "effect"
+import { Base64Url } from "effect/encoding"
+import type { HttpClient } from "effect/http"
+import type { ChildProcessSpawner } from "effect/process"
+import { TestClock } from "effect/testing"
+import {
+  AntigravityUsage,
+  discoverAntigravity,
+  readAntigravity,
+  resolveAntigravity,
+} from "./antigravity.ts"
 import usage from "./testing/antigravity-usage.json"
+import { fakeFiles, fakeHttp, fakeSecurity } from "./testing.ts"
+
+const start = "2026-10-04T02:00:00Z"
+const jwt = (sub: string, email = "test@example.com"): string =>
+  `${Base64Url.encode('{"alg":"none"}')}.${Base64Url.encode(JSON.stringify({ sub, email }))}.sig`
+
+type Env =
+  | HttpClient.HttpClient
+  | ChildProcessSpawner.ChildProcessSpawner
+  | Path.Path
+  | FileSystem.FileSystem
+const run = <A, E>(
+  body: Effect.Effect<A, E, Env>,
+  options: {
+    readonly http?: ReturnType<typeof fakeHttp>
+    readonly proc?: ReturnType<typeof fakeSecurity>
+    readonly files?: ReturnType<typeof fakeFiles>
+  } = {},
+) =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.parse(start))
+    return yield* body
+  }).pipe(
+    Effect.provide((options.http ?? fakeHttp([])).layer),
+    Effect.provide((options.proc ?? fakeSecurity("", 1)).layer),
+    Effect.provide((options.files ?? fakeFiles({})).layer),
+    Effect.provide(Path.layer),
+    Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/fake" }))),
+    Effect.provide(TestClock.layer()),
+    Effect.runPromise,
+  )
+
+describe("Antigravity discovery", () => {
+  const sub = "google-user-123"
+  const tokenFile = { id_token: jwt(sub, "user@gmail.com") }
+  test("reads antigravity-oauth-token and resolves identity", async () => {
+    const files = fakeFiles({
+      "/home/fake/.gemini/antigravity-cli/antigravity-oauth-token": JSON.stringify(tokenFile),
+    })
+    const discovery = await run(discoverAntigravity(), { files })
+    expect(discovery.source).toEqual({ _tag: "antigravity", geminiDir: "/home/fake/.gemini" })
+    expect(discovery.sub).toBe(sub)
+    expect(discovery.email).toBe("user@gmail.com")
+    expect(resolveAntigravity(discovery).id).toBe("google-antigravity:google-user-123")
+  })
+  test("falls back to oauth_creds.json when antigravity-oauth-token is absent", async () => {
+    const creds = { access_token: "cred-tok", id_token: jwt("cred-sub", "cred@gmail.com") }
+    const files = fakeFiles({ "/home/fake/.gemini/oauth_creds.json": JSON.stringify(creds) })
+    const discovery = await run(discoverAntigravity(), { files })
+    expect(discovery.sub).toBe("cred-sub")
+    expect(discovery.fallbackToken ? Redacted.value(discovery.fallbackToken) : undefined).toBe(
+      "cred-tok",
+    )
+  })
+  test("absent everywhere fails with no-credential", async () => {
+    const res = await run(Effect.result(discoverAntigravity()), { files: fakeFiles({}) })
+    expect(res).toMatchObject({ _tag: "Failure", failure: { reason: "no-credential" } })
+  })
+})
+
+describe("Antigravity CLI execution", () => {
+  const sub = "google-user-123"
+  const files = fakeFiles({
+    "/home/fake/.gemini/antigravity-cli/antigravity-oauth-token": JSON.stringify({
+      id_token: jwt(sub),
+    }),
+  })
+  test("spawns agy /usage and maps windows with inverted usedRatio", async () => {
+    const proc = fakeSecurity(JSON.stringify(usage))
+    const snapshot = await run(readAntigravity(), { proc, files })
+    expect(snapshot.account.id).toBe("google-antigravity:google-user-123")
+    expect(snapshot.via).toBe("cli")
+    expect(snapshot.windows).toHaveLength(4)
+    expect(snapshot.windows[0]).toMatchObject({ span: "week", scope: "Gemini Models" })
+    expect(snapshot.windows[0]?.usedRatio).toBeCloseTo(1 - 0.9482234120368958, 5)
+    expect(snapshot.windows[1]).toMatchObject({ span: "5h", scope: "Gemini Models" })
+    expect(snapshot.windows[1]?.usedRatio).toBeCloseTo(1 - 0.9876626133918762, 5)
+    expect(proc.commands[0]).toMatchObject({
+      command: "agy",
+      args: ["-p", "/usage", "--output-format", "json"],
+    })
+  })
+})
 
 describe("antigravity usage response", () => {
   test("decodes the recorded quota shape", () => {
