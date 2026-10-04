@@ -396,6 +396,27 @@ describe("OpenCode Go", () => {
     expect(JSON.stringify(outcome)).not.toContain("env-go-key")
   })
 
+  test("a negative percent is shape-changed, not clamped to zero", async () => {
+    const outcome = await run(Effect.result(readOpenCode()), {
+      responses: [{ body: { usage: { rolling: { percent: -1 } } } }],
+    }).result
+    expect(outcome).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
+  })
+
+  test("a non-finite parsed percent is shape-changed, not capped at one", async () => {
+    const outcome = await run(Effect.result(readOpenCode()), {
+      responses: [{ text: '{"usage":{"rolling":{"percent":1e400}}}' }],
+    }).result
+    expect(outcome).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
+  })
+
+  test("a finite over-limit percent caps at fully used", async () => {
+    const snapshots = await run(readOpenCode(), {
+      responses: [{ body: { usage: { rolling: { percent: 150 } } } }],
+    }).result
+    expect(snapshots[0]?.windows).toEqual([{ span: "5h", usedRatio: 1 }])
+  })
+
   test("an unparseable resetsAt is shape-changed", async () => {
     const outcome = await run(Effect.result(readOpenCode()), {
       responses: [{ body: { usage: { rolling: { percent: 1, resetsAt: "not-a-date" } } } }],

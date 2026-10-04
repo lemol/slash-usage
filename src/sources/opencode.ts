@@ -40,7 +40,7 @@ import { OpenAI, type OpenAICredential } from "./openai.ts"
  */
 const OpenCodeGoWindow = Schema.Struct({
   status: Schema.optionalKey(Schema.String),
-  percent: Schema.optionalKey(Schema.Number),
+  percent: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
   resetsAt: Schema.optionalKey(Schema.String),
 })
 
