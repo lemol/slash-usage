@@ -1,0 +1,29 @@
+{
+  "api_key": "api-key-placeholder",
+  "base_url": "https://example.com",
+  "has_payment_method": false,
+  "require_payment": false,
+  "is_subs_active": true,
+  "can_subscribe": false,
+  "show_subs_upsell": true,
+  "user_full_name": "Recorded User",
+  "user_email": "user@example.com",
+  "user_avatar_url": "https://example.com/avatar.png",
+  "payment_method": null,
+  "action_url": null,
+  "subs_tier_id": "tier-placeholder",
+  "subs_tier_name": "Recorded Tier",
+  "is_subs_upgrade_available": true,
+  "subs_usage": {
+    "window": {
+      "used_percent": 10,
+      "window_duration_mins": 300,
+      "resets_at": 1791094254
+    },
+    "weekly": {
+      "used_percent": 73,
+      "resets_at": 1791158400
+    },
+    "tier": "recorded-tier"
+  }
+}

@@ -14,6 +14,7 @@ export {
   readCodexCli,
   readCodexFiles,
 } from "./codex.ts"
+export { MuseKeyResponse } from "./muse.ts"
 export { OpenAI, OpenAICredential } from "./openai.ts"
 export {
   discoverPi,

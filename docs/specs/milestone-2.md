@@ -19,12 +19,27 @@ location. Nothing below ships until its spike confirms it. A spike is done
 when it delivers: the recorded shape, the identity field, the token location
 (including any environment override), and a scrubbed fixture for `testing/`.
 
-1. **muse.** Confirm `POST https://api.meta.ai/muse-code/key` with body
-   `{"onboard": false}` and header `x-api-version: 1.0.0` returns
-   `subs_usage.window`, `subs_usage.weekly`, `is_subs_active` and
-   `subs_tier_name`; find the stable user identifier; confirm the token lives
-   in `~/.config/muse/auth.json` (with `XDG_CONFIG_HOME` / `MUSE_AUTH_PATH`
-   overrides) or the `ai.meta.dev.credentials` Keychain item.
+1. **muse (recorded 2026-10-04, task 12).** `POST
+   https://api.meta.ai/muse-code/key` with body `{"onboard": false}`, header
+   `x-api-version: 1.0.0` and the login's Bearer token returns HTTP 200
+   `application/json` carrying `subs_usage.window`, `subs_usage.weekly`,
+   `is_subs_active` and `subs_tier_name`, plus `user_full_name`,
+   `user_email`, `user_avatar_url`, `subs_tier_id` and subscription flags
+   (`has_payment_method`, `require_payment`, `can_subscribe`,
+   `show_subs_upsell`, `is_subs_upgrade_available`); no `user_id` field
+   exists. Identity is `user_email`. The token lives in
+   `<configDir>/auth.json` — `MUSE_AUTH_PATH`, else
+   `$XDG_CONFIG_HOME/muse/auth.json`, else `~/.config/muse/auth.json`, per
+   the launcher's `read_credential` — as `providers.meta.access_token` with
+   `mechanism: "oauth"`, or in the `ai.meta.dev.credentials` Keychain item
+   (`{secret_schema_version, api_key, access_token}` JSON) when the file
+   carries no `access_token` (the file then holds identity and metadata with
+   a `storage` marker). `subs_usage.window` is the rolling 5h window
+   (`used_percent`, `window_duration_mins: 300`, `resets_at` epoch seconds);
+   `subs_usage.weekly` carries `used_percent` and `resets_at`. No rate-limit
+   headers observed. Scrubbed fixture:
+   `src/sources/testing/muse-key.json`, decoded by the draft
+   `MuseKeyResponse` Schema.
 2. **cursor.** Find the CLI agent token path and confirm whether it shares the
    editor login; confirm the macOS `state.vscdb` location; confirm
    `GET https://cursor.com/api/usage-summary` with the
@@ -62,7 +77,7 @@ when it delivers: the recorded shape, the identity field, the token location
   `ai.meta.dev.credentials` Keychain item when the login keeps the token out
   of the file. Reads are read-only with a bounded prompt deadline, as with
   the Claude Code Keychain item. Never the refresh token.
-- **Identity:** the stable user identifier in the key response (§0.1).
+- **Identity:** `user_email` in the key response (§0.1).
 - **Endpoint:** `POST https://api.meta.ai/muse-code/key` as above, Bearer
   login, redirects refused so the token only reaches that host.
   `subs_usage.window` is the rolling window and `subs_usage.weekly` the

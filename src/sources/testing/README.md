@@ -16,6 +16,8 @@ field replaced with placeholders.
 - `claude-credentials.json`: scrubbed credential store representation.
 - `claude-changed.json`: malformed usage fixture exercising `shape-changed` error
   handling.
+- `muse-key.json`: scrubbed recorded response from `POST /muse-code/key`
+  (task 12 spike), with active rolling and weekly subscription windows.
 
 All tests run against fake HTTP, Keychain, process, and file system layers; no test
 touches live credentials or network endpoints.
