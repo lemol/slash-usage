@@ -26,11 +26,19 @@ const full = {
   accounts: {
     "anthropic:org-123": { name: "work", hidden: true },
     "openai:acct-456": { name: "personal" },
+    "muse:user@example.com": { name: "meta", hidden: true },
+    "cursor:sub-123": { name: "cursor-work" },
+    "google-antigravity:sub-456": { hidden: true },
+    "opencode:/home/fake/.local/share/opencode": { name: "go" },
   },
   sources: {
     "claude-code": [{ configDir: "/volumes/extra/.claude" }],
     codex: [{ home: "/volumes/extra/.codex" }],
     pi: [{ agentDir: "/volumes/extra/.pi/agent" }],
+    muse: [{ configDir: "/volumes/extra/.muse" }],
+    cursor: [{ userDir: "/volumes/extra/Cursor/User" }],
+    antigravity: [{ geminiDir: "/volumes/extra/.gemini" }],
+    opencode: [{ dataDir: "/volumes/extra/opencode" }],
   },
 } satisfies ConfigFile
 
@@ -46,10 +54,44 @@ describe("config file schema", () => {
     const resolved = resolveConfig(full)
     expect(resolved.names.get("anthropic:org-123")).toBe("work")
     expect(resolved.names.get("openai:acct-456")).toBe("personal")
-    expect([...resolved.hidden]).toEqual(["anthropic:org-123"])
+    expect([...resolved.hidden].sort()).toEqual([
+      "anthropic:org-123",
+      "google-antigravity:sub-456",
+      "muse:user@example.com",
+    ])
     expect(resolved.extraClaudeCode).toEqual(["/volumes/extra/.claude"])
     expect(resolved.extraCodex).toEqual(["/volumes/extra/.codex"])
     expect(resolved.extraPi).toEqual(["/volumes/extra/.pi/agent"])
+    expect(resolved.extraMuse).toEqual(["/volumes/extra/.muse"])
+    expect(resolved.extraCursor).toEqual(["/volumes/extra/Cursor/User"])
+    expect(resolved.extraAntigravity).toEqual(["/volumes/extra/.gemini"])
+    expect(resolved.extraOpencode).toEqual(["/volumes/extra/opencode"])
+  })
+
+  test("new-provider account names and hidden flags resolve", () => {
+    const resolved = resolveConfig({
+      accounts: {
+        "muse:user@example.com": { name: "meta", hidden: true },
+        "cursor:sub-123": { name: "cursor-work" },
+        "google-antigravity:sub-456": { hidden: true },
+        "opencode:/home/fake/.local/share/opencode": { name: "go" },
+      },
+    })
+    expect(resolved.names.get("muse:user@example.com")).toBe("meta")
+    expect(resolved.names.get("cursor:sub-123")).toBe("cursor-work")
+    expect(resolved.names.get("opencode:/home/fake/.local/share/opencode")).toBe("go")
+    expect([...resolved.hidden].sort()).toEqual([
+      "google-antigravity:sub-456",
+      "muse:user@example.com",
+    ])
+  })
+
+  test("new-source extras default to empty lists", () => {
+    const resolved = resolveConfig({})
+    expect(resolved.extraMuse).toEqual([])
+    expect(resolved.extraCursor).toEqual([])
+    expect(resolved.extraAntigravity).toEqual([])
+    expect(resolved.extraOpencode).toEqual([])
   })
 
   test("a hidden account without a name is still hidden", () => {
@@ -78,8 +120,14 @@ describe("loadConfig", () => {
         yield* fs.writeFileString(path, JSON.stringify(full))
         const resolved = yield* loadConfig({ path })
         expect(resolved.names.get("anthropic:org-123")).toBe("work")
-        expect([...resolved.hidden]).toEqual(["anthropic:org-123"])
+        expect([...resolved.hidden].sort()).toEqual([
+          "anthropic:org-123",
+          "google-antigravity:sub-456",
+          "muse:user@example.com",
+        ])
         expect(resolved.extraCodex).toEqual(["/volumes/extra/.codex"])
+        expect(resolved.extraMuse).toEqual(["/volumes/extra/.muse"])
+        expect(resolved.extraOpencode).toEqual(["/volumes/extra/opencode"])
       }),
     ))
 
@@ -105,6 +153,18 @@ describe("loadConfig", () => {
           }
           expect(JSON.stringify(result)).not.toContain("not json")
         }
+      }),
+    ))
+
+  test("unknown accounts are rejected", () =>
+    run(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const directory = yield* fs.makeTempDirectoryScoped()
+        const path = `${directory}/config.json`
+        yield* fs.writeFileString(path, JSON.stringify({ accounts: { "unknown:acct-1": {} } }))
+        const result = yield* Effect.result(loadConfig({ path }))
+        expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "ConfigError" } })
       }),
     ))
 

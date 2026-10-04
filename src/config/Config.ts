@@ -11,6 +11,10 @@ export type AccountConfig = typeof AccountConfig.Type
 const ExtraClaudeCode = Schema.Struct({ configDir: Schema.NonEmptyString })
 const ExtraCodex = Schema.Struct({ home: Schema.NonEmptyString })
 const ExtraPi = Schema.Struct({ agentDir: Schema.NonEmptyString })
+const ExtraMuse = Schema.Struct({ configDir: Schema.NonEmptyString })
+const ExtraCursor = Schema.Struct({ userDir: Schema.NonEmptyString })
+const ExtraAntigravity = Schema.Struct({ geminiDir: Schema.NonEmptyString })
+const ExtraOpencode = Schema.Struct({ dataDir: Schema.NonEmptyString })
 
 /**
  * The optional config file. Keys under `sources` match the source tags
@@ -25,6 +29,10 @@ export const ConfigFile = Schema.Struct({
       "claude-code": Schema.optionalKey(Schema.Array(ExtraClaudeCode)),
       codex: Schema.optionalKey(Schema.Array(ExtraCodex)),
       pi: Schema.optionalKey(Schema.Array(ExtraPi)),
+      muse: Schema.optionalKey(Schema.Array(ExtraMuse)),
+      cursor: Schema.optionalKey(Schema.Array(ExtraCursor)),
+      antigravity: Schema.optionalKey(Schema.Array(ExtraAntigravity)),
+      opencode: Schema.optionalKey(Schema.Array(ExtraOpencode)),
     }),
   ),
 })
@@ -38,6 +46,10 @@ export interface ResolvedConfig {
   readonly extraClaudeCode: ReadonlyArray<string>
   readonly extraCodex: ReadonlyArray<string>
   readonly extraPi: ReadonlyArray<string>
+  readonly extraMuse: ReadonlyArray<string>
+  readonly extraCursor: ReadonlyArray<string>
+  readonly extraAntigravity: ReadonlyArray<string>
+  readonly extraOpencode: ReadonlyArray<string>
 }
 
 export const emptyConfig: ResolvedConfig = {
@@ -46,6 +58,10 @@ export const emptyConfig: ResolvedConfig = {
   extraClaudeCode: [],
   extraCodex: [],
   extraPi: [],
+  extraMuse: [],
+  extraCursor: [],
+  extraAntigravity: [],
+  extraOpencode: [],
 }
 
 /** Names and hidden flags by account, extra source locations as plain lists. */
@@ -64,6 +80,10 @@ export const resolveConfig = (file: ConfigFile): ResolvedConfig => {
     extraClaudeCode: sources?.["claude-code"]?.map(({ configDir }) => configDir) ?? [],
     extraCodex: sources?.codex?.map(({ home }) => home) ?? [],
     extraPi: sources?.pi?.map(({ agentDir }) => agentDir) ?? [],
+    extraMuse: sources?.muse?.map(({ configDir }) => configDir) ?? [],
+    extraCursor: sources?.cursor?.map(({ userDir }) => userDir) ?? [],
+    extraAntigravity: sources?.antigravity?.map(({ geminiDir }) => geminiDir) ?? [],
+    extraOpencode: sources?.opencode?.map(({ dataDir }) => dataDir) ?? [],
   }
 }
 
