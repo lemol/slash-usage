@@ -6,6 +6,8 @@ export {
   discoverAntigravity,
   RetrieveUserQuotaResponse,
   readAntigravity,
+  readAntigravityCli,
+  readAntigravityEndpoint,
   resolveAntigravity,
 } from "./antigravity.ts"
 export {

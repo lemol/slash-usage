@@ -350,6 +350,8 @@ export const readAntigravityEndpoint = Effect.fnUntraced(
     const base = HttpClientRequest.post(
       "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota",
     ).pipe(HttpClientRequest.bearerToken(Redacted.value(token)), HttpClientRequest.acceptJson)
+    // Spec §0.3 records `{"project"}` from `:loadCodeAssist`; this fallback is
+    // best-effort without that probe, so we post an empty JSON object.
     const request = yield* HttpClientRequest.bodyJson(base, {}).pipe(
       Effect.mapError(
         () =>

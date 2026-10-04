@@ -9,7 +9,7 @@ Imports `domain` only. Never writes a harness credential, never refreshes a
 token.
 
 Claude Code discovery, Anthropic provider, Codex source, OpenAI provider,
-pi source, Cursor source and Antigravity source are implemented (tasks 04–06, 19, 20).
+pi source, Cursor source and Antigravity source are implemented (tasks 04–06, 18–20).
 
 `discoverClaudeCode({ configDir?, skipKeychain? })` returns a source and a redacted credential.
 It reads the `Claude Code-credentials` Keychain item first, falling back to

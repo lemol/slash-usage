@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { ConfigProvider, Effect, type FileSystem, Path, Redacted, Schema } from "effect"
+import { ConfigProvider, Duration, Effect, type FileSystem, Path, Redacted, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 import type { HttpClient } from "effect/http"
 import type { ChildProcessSpawner } from "effect/process"
@@ -151,4 +151,37 @@ describe("Antigravity endpoint fallback", () => {
     const res = await run(Effect.result(readAntigravity()), { proc, files, http })
     expect(res).toMatchObject({ _tag: "Failure", failure: { reason: "auth-expired" } })
   })
+  test("endpoint 403 maps to unsupported-plan", async () => {
+    const proc = fakeSecurity("authentication failed", 1)
+    const http = fakeHttp([{ status: 403 }])
+    const res = await run(Effect.result(readAntigravity()), { proc, files, http })
+    expect(res).toMatchObject({ _tag: "Failure", failure: { reason: "unsupported-plan" } })
+  })
+  test.each([
+    ["120", Duration.seconds(120)],
+    ["Sat, 04 Oct 2026 02:01:00 GMT", Duration.seconds(60)],
+    [undefined, undefined],
+  ] as const)("endpoint 429 Retry-After %s", async (header, retryAfter) => {
+    const proc = fakeSecurity("authentication failed", 1)
+    const http = fakeHttp([
+      {
+        status: 429,
+        ...(header !== undefined && { headers: { "retry-after": header } }),
+      },
+    ])
+    const res = await run(Effect.result(readAntigravity()), { proc, files, http })
+    expect(res._tag).toBe("Failure")
+    if (res._tag !== "Failure") return
+    expect(res.failure.reason).toBe("rate-limited")
+    expect(res.failure.retryAfter).toEqual(retryAfter)
+  })
+  test.each([{ buckets: [] }, {}] as const)(
+    "empty endpoint quota is unsupported-plan",
+    async (body) => {
+      const proc = fakeSecurity("authentication failed", 1)
+      const http = fakeHttp([{ body }])
+      const res = await run(Effect.result(readAntigravity()), { proc, files, http })
+      expect(res).toMatchObject({ _tag: "Failure", failure: { reason: "unsupported-plan" } })
+    },
+  )
 })
