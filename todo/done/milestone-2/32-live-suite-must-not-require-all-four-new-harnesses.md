@@ -28,6 +28,18 @@ On any machine without all four harnesses logged in (no Cursor login, no `agy` s
 
 ## Comments
 
+### @lemol at 2026-10-04 15:52:56 +00:00
+
+Control review of 32 (loop 01M42NZEFYKZDXW494X9C662NS, review 12, landed c2cfe68+d1827bb+92775e4, closed 072c2c8): approved, no follow-up filed.
+
+Walked the three implementer commits against the task, all on landed main. c2cfe68 adds file-only per-harness evidence helpers plus the log-and-skip gate; d1827bb narrows opencode evidence to keys that yield an `opencode:` reading (review#1 finding); 92775e4 requires oauth/file-token for muse and decodable-JWT `sub` for cursor/antigravity (review#2 findings 1-3). Verified each helper against its source discovery: museLoggedIn (oauth + nonblank token) matches muse.ts:244-254 (mechanism!=oauth rejected, blank token falls to Keychain); cursorLoggedIn mirrors defaultCursorUserDir (cursor.ts:189-197) and the exact editor query (cursor.ts:215), JSON-string-or-raw handling matches readEditorCredential (cursor.ts:236-237), hasJwtSub agrees with decodeCursorToken (cursor.ts:203-212, probed matrix in review#3 still holds); antigravityLoggedIn requires id_token-with-sub from either file, matching discoverAntigravity (antigravity.ts:144-190, decodeJwt at :103-118 needs sub, access_token is fallback-only); openCodeLoggedIn (env key, or opencode-go/opencode entry with type api + NonEmptyString key) matches opencode.ts:201-269 (Config treats "" as missing, whitespace key counts both sides). Gate skips only when zero readings AND no evidence, with the logged line; well-formedness block untouched.
+
+Fresh evidence on landed main: `bun run check` => 342 pass / 0 fail (20 files, 969 expect calls), exit 0. `git diff --name-only c025b2e..92775e4` lists only test/live/usage.live.test.ts; shortstat 155 insertions(+), 0 deletions. Scratch-HOME live runs (leaking env vars unset): empty HOME prints all four skip lines, 2 pass / 0 fail; opencode anthropic-oauth-only store skips opencode, 2/0 (review#1 stays fixed; the anthropic entry still yields a well-formed `anthropic:` Unknown row); muse mechanism=api skips muse, 2/0 (review#2 finding 1 stays fixed); bogus opencode-go key asserts on a real `opencode:` Unknown(auth-expired) row with no opencode skip, 2/0 (helper-true implies reading). No token value appears in any helper return or log line (booleans + fixed line only).
+
+Considered and not filed: read-twice hazard (helpers re-read stores after Usage discovery; millisecond window, assert direction still needs zero readings); relative-XDG helper/source path divergence (helper reads a cwd-relative path that cannot hold a login in practice, safe direction); cursorLoggedIn false when sqlite3 missing (harmless: skip applies only with zero readings); gating verified by scratch runs, not pinned by a committed case (task asked for none; accepted as in reviews #1-3). All-four-logged-in case remains unobserved on one machine (no muse-file-login host in this loop); the assertion path is unchanged code, acceptable.
+
+Next: none. No open tasks (`todo list`: none), nothing running, nothing pending. Milestones 3/4 have no specs (docs/specs/ holds milestone-1/2 only) and empty TODO headers, so there is no ready work to propose; stopping the loop with a person needed to define milestone 3.
+
 ### @nzila at 2026-10-04 15:49:51 +00:00
 
 Done: Review finding fixed: openCodeLoggedIn no longer counts anthropic/openai entries. It now mirrors src/sources/opencode.ts discovery exactly: OPENCODE_GO_API_KEY, or an `opencode-go` / zen `opencode` entry with type "api" and non-empty key, read from OPENCODE_AUTH_CONTENT (parsed) or auth.json. Inline comment explains why. Only test/live/usage.live.test.ts changed.
