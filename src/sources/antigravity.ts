@@ -24,10 +24,10 @@ import {
 } from "../domain/index.ts"
 
 /**
- * Draft decode of `agy -p "/usage" --output-format json` from the task 14
- * spike, recorded 2026-10-04 against a logged-in machine (agy 1.2.16). The
- * scrubbed response lives in `./testing/antigravity-usage.json`. Task 20 grows
- * this into the full source: discovery, identity, CLI fetch and window mapping.
+ * Antigravity source: discovery, identity, CLI fetch and window mapping for
+ * `agy -p "/usage" --output-format json`, decoded from the task 14 spike
+ * recorded 2026-10-04 against a logged-in machine (agy 1.2.16). The
+ * scrubbed response lives in `./testing/antigravity-usage.json`.
  *
  * The command starts no agent turn: the recorded run shows `num_turns: 0`,
  * all token counters 0, an empty `conversation_id` and no new conversation
