@@ -1,6 +1,7 @@
 import {
   Config,
   DateTime,
+  Duration,
   Effect,
   FileSystem,
   Option,
@@ -10,6 +11,7 @@ import {
   Stream,
 } from "effect"
 import { Base64Url } from "effect/encoding"
+import { HttpClient, HttpClientRequest } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import {
   type Account,
@@ -318,7 +320,175 @@ export const readAntigravityCli = Effect.fnUntraced(
   ),
 )
 
+const QuotaBucket = Schema.Struct({
+  modelId: Schema.optionalKey(Schema.String),
+  tokenType: Schema.optionalKey(Schema.String),
+  remainingFraction: Schema.optionalKey(Schema.Number),
+  resetTime: Schema.optionalKey(Schema.String),
+})
+
+export const RetrieveUserQuotaResponse = Schema.Struct({
+  buckets: Schema.optionalKey(Schema.Array(QuotaBucket)),
+})
+export type RetrieveUserQuotaResponse = typeof RetrieveUserQuotaResponse.Type
+
+const seconds = Schema.decodeUnknownOption(
+  Schema.NumberFromString.pipe(Schema.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0))),
+)
+const instant = Schema.decodeUnknownOption(Schema.DateTimeUtcFromString)
+const httpDate = Schema.decodeUnknownOption(
+  Schema.String.check(
+    Schema.isPattern(
+      /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/,
+    ),
+  ),
+)
+
+export const readAntigravityEndpoint = Effect.fnUntraced(
+  function* (discovery: AntigravityDiscovery, token: Redacted.Redacted<string>) {
+    const client = yield* HttpClient.HttpClient
+    const base = HttpClientRequest.post(
+      "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota",
+    ).pipe(HttpClientRequest.bearerToken(Redacted.value(token)), HttpClientRequest.acceptJson)
+    const request = yield* HttpClientRequest.bodyJson(base, {}).pipe(
+      Effect.mapError(
+        () =>
+          new ReadError({
+            reason: "unreachable",
+            detail: "Could not encode request body for Cloud Code Assist retrieveUserQuota",
+          }),
+      ),
+    )
+
+    const response = yield* client.execute(request).pipe(
+      Effect.mapError(
+        (error) =>
+          new ReadError({
+            reason: "unreachable",
+            detail: `Cloud Code Assist retrieveUserQuota request failed: ${error.message}`,
+          }),
+      ),
+    )
+
+    if (response.status === 429) {
+      const raw = response.headers["retry-after"]?.trim()
+      const now = yield* DateTime.now
+      const delay =
+        raw === undefined
+          ? Option.none<Duration.Duration>()
+          : Option.match(seconds(raw), {
+              onSome: (value) => Option.some(Duration.seconds(value)),
+              onNone: () =>
+                Option.map(Option.flatMap(httpDate(raw), instant), (at) =>
+                  Duration.millis(
+                    Math.max(0, DateTime.toEpochMillis(at) - DateTime.toEpochMillis(now)),
+                  ),
+                ),
+            })
+      return yield* new ReadError({
+        reason: "rate-limited",
+        detail: "Cloud Code Assist retrieveUserQuota returned HTTP 429",
+        ...(Option.isSome(delay) && { retryAfter: delay.value }),
+      })
+    }
+
+    if (response.status === 401) {
+      return yield* new ReadError({
+        reason: "auth-expired",
+        detail: "Cloud Code Assist retrieveUserQuota rejected the token",
+      })
+    }
+
+    if (response.status === 403) {
+      return yield* new ReadError({
+        reason: "unsupported-plan",
+        detail: "Cloud Code Assist retrieveUserQuota access is forbidden",
+      })
+    }
+
+    if (response.status < 200 || response.status >= 300) {
+      return yield* new ReadError({
+        reason: "unreachable",
+        detail: `Cloud Code Assist retrieveUserQuota returned HTTP ${response.status}`,
+      })
+    }
+
+    const json = yield* response.json.pipe(
+      Effect.mapError(
+        () =>
+          new ReadError({
+            reason: "shape-changed",
+            detail: "Cloud Code Assist retrieveUserQuota did not return readable JSON",
+          }),
+      ),
+    )
+
+    const body = yield* Schema.decodeUnknownEffect(RetrieveUserQuotaResponse)(json).pipe(
+      Effect.mapError(
+        () =>
+          new ReadError({
+            reason: "shape-changed",
+            detail: "Cloud Code Assist retrieveUserQuota returned invalid schema",
+          }),
+      ),
+    )
+
+    const now = yield* DateTime.now
+    const windows: Window[] = []
+    for (const bucket of body.buckets ?? []) {
+      if (bucket.remainingFraction !== undefined) {
+        const reset = Option.getOrUndefined(resetInstant(bucket.resetTime))
+        let span: Window["span"] = "5h"
+        if (reset !== undefined) {
+          const diff = DateTime.toEpochMillis(reset) - DateTime.toEpochMillis(now)
+          span = diff <= 5 * 3600 * 1000 ? "5h" : "week"
+        }
+        const scope = bucket.modelId ?? bucket.tokenType
+        windows.push({
+          span,
+          ...(scope !== undefined && { scope }),
+          usedRatio: usedRatio(1 - bucket.remainingFraction, "fraction"),
+          ...(reset !== undefined && { resetsAt: reset }),
+        })
+      }
+    }
+
+    if (windows.length === 0) {
+      return yield* new ReadError({
+        reason: "unsupported-plan",
+        detail: "Cloud Code Assist retrieveUserQuota reported no quota windows",
+      })
+    }
+
+    const account = resolveAntigravity(discovery)
+    return {
+      _tag: "Snapshot",
+      account,
+      windows,
+      observedAt: now,
+      via: "endpoint",
+      stale: false,
+    } satisfies Snapshot
+  },
+  Effect.timeout("15 seconds"),
+  Effect.catchTag("TimeoutError", () =>
+    Effect.fail(
+      new ReadError({
+        reason: "unreachable",
+        detail: "Cloud Code Assist retrieveUserQuota request timed out",
+      }),
+    ),
+  ),
+)
+
 export const readAntigravity = Effect.fnUntraced(function* (options?: AntigravityOptions) {
   const discovery = yield* discoverAntigravity(options)
-  return yield* readAntigravityCli(discovery, options)
+  const cliResult = yield* Effect.result(readAntigravityCli(discovery, options))
+  if (cliResult._tag === "Success") {
+    return cliResult.success
+  }
+  if (discovery.fallbackToken !== undefined) {
+    return yield* readAntigravityEndpoint(discovery, discovery.fallbackToken)
+  }
+  return yield* cliResult.failure
 })

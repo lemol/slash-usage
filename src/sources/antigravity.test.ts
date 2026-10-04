@@ -121,3 +121,34 @@ describe("antigravity usage response", () => {
     })
   })
 })
+
+describe("Antigravity endpoint fallback", () => {
+  const creds = { access_token: "cred-tok", id_token: jwt("cred-sub") }
+  const files = fakeFiles({ "/home/fake/.gemini/oauth_creds.json": JSON.stringify(creds) })
+  const quotaResponse = {
+    buckets: [
+      {
+        modelId: "gemini-1.5-pro",
+        remainingFraction: 0.8,
+        resetTime: "2026-10-04T07:00:00Z",
+      },
+    ],
+  }
+  test("falls back to retrieveUserQuota when CLI fails", async () => {
+    const proc = fakeSecurity("authentication failed", 1)
+    const http = fakeHttp([{ body: quotaResponse }])
+    const snapshot = await run(readAntigravity(), { proc, files, http })
+    expect(snapshot.via).toBe("endpoint")
+    expect(snapshot.account.id).toBe("google-antigravity:cred-sub")
+    expect(snapshot.windows).toHaveLength(1)
+    expect(snapshot.windows[0]).toMatchObject({ span: "5h", scope: "gemini-1.5-pro" })
+    expect(snapshot.windows[0]?.usedRatio).toBeCloseTo(0.2, 5)
+    expect(http.requests[0]?.headers.authorization).toBe("Bearer cred-tok")
+  })
+  test("endpoint 401 maps to auth-expired", async () => {
+    const proc = fakeSecurity("authentication failed", 1)
+    const http = fakeHttp([{ status: 401, body: { error: "unauthenticated" } }])
+    const res = await run(Effect.result(readAntigravity()), { proc, files, http })
+    expect(res).toMatchObject({ _tag: "Failure", failure: { reason: "auth-expired" } })
+  })
+})

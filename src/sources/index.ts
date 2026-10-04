@@ -4,6 +4,7 @@ export {
   type AntigravityOptions,
   AntigravityUsage,
   discoverAntigravity,
+  RetrieveUserQuotaResponse,
   readAntigravity,
   resolveAntigravity,
 } from "./antigravity.ts"
