@@ -137,6 +137,15 @@ describe("report", () => {
       }),
       fakes,
     ))
+
+  test("--sources says when no source matches the filter", () =>
+    run(
+      Effect.gen(function* () {
+        expect(yield* report({ sources: true, account: "nope" })).toBe('No sources match "nope".')
+        expect(yield* report({ sources: true, account: "claude" })).toContain("claude-code")
+      }),
+      fakes,
+    ))
 })
 
 describe("observeStatusline", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import statusline from "../src/usage/testing/claude-statusline.json"
@@ -7,7 +7,9 @@ import statusline from "../src/usage/testing/claude-statusline.json"
 const bin = resolve(import.meta.dir, "..", "src", "cli", "bin.ts")
 
 // A home with no logins, so the run never depends on this machine's accounts.
-// The macOS Keychain is still consulted read-only for the default location.
+// `HOME` plus every location override points under the temp dir, so file
+// stores miss there; the Keychain lookup inherits that `HOME` and finds no
+// item either.
 const isolatedEnv = () => {
   const home = mkdtempSync(join(tmpdir(), "slash-usage-bin-"))
   return {
@@ -24,9 +26,10 @@ const isolatedEnv = () => {
   }
 }
 
-const run = async (args: ReadonlyArray<string>, stdin?: string) => {
+const run = async (args: ReadonlyArray<string>, stdin?: string, seed?: (home: string) => void) => {
   const { home, env } = isolatedEnv()
   try {
+    seed?.(home)
     const child = Bun.spawn([process.execPath, bin, ...args], {
       stdout: "pipe",
       stderr: "pipe",
@@ -65,17 +68,41 @@ describe("the slash-usage executable (slow tier)", () => {
     expect(stdout).toContain("no-credential")
   }, 60_000)
 
-  test("observe records statusline stdin, or refuses without a Claude account", async () => {
+  test("observe refuses without a Claude account", async () => {
     const { code, stdout, stderr } = await run(
       ["observe", "--from", "claude-statusline"],
       JSON.stringify(statusline),
     )
-    if (code === 0) {
-      // A Claude login exists on this machine: the snapshot went to the
-      // isolated cache, and observe prints nothing.
-      expect(stdout).toBe("")
-    } else {
-      expect(stderr).toContain("no Claude account")
+    expect(code).toBe(1)
+    expect(stdout).toBe("")
+    expect(stderr).toContain("no Claude account")
+  }, 60_000)
+
+  test("observe records statusline stdin for an expired login, printing nothing", async () => {
+    // An expired credential never resolves, so no network is touched: expiry
+    // is validated before HTTP. Discovery still surfaces the fallback Claude
+    // account, which is what `observe` records for.
+    const seed = (home: string) => {
+      mkdirSync(join(home, ".claude"), { recursive: true })
+      writeFileSync(
+        join(home, ".claude", ".credentials.json"),
+        JSON.stringify({
+          claudeAiOauth: {
+            accessToken: "REDACTED-access-token",
+            refreshToken: "REDACTED-refresh-token",
+            expiresAt: 0,
+            scopes: ["user:profile", "user:inference"],
+          },
+        }),
+      )
     }
+    const { code, stdout, stderr } = await run(
+      ["observe", "--from", "claude-statusline"],
+      JSON.stringify(statusline),
+      seed,
+    )
+    expect(stderr).toBe("")
+    expect(code).toBe(0)
+    expect(stdout).toBe("")
   }, 60_000)
 })

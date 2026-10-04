@@ -1,6 +1,6 @@
 import { DateTime, Duration, Schema } from "effect"
-import { Reading, type Source } from "../domain/index.ts"
-import type { SourceDiagnosis } from "../usage/index.ts"
+import { providerOf, Reading, type Source } from "../domain/index.ts"
+import { fallbackAccountId, type SourceDiagnosis } from "../usage/index.ts"
 
 type ReadingValue = typeof Reading.Type
 
@@ -89,7 +89,12 @@ export const formatTable = (readings: ReadonlyArray<ReadingValue>, now: DateTime
 export const formatSources = (diagnoses: ReadonlyArray<SourceDiagnosis>): string => {
   const rows = diagnoses.map((diagnosis) => {
     const parts: string[] = []
-    if (diagnosis.accounts.length > 0) parts.push("ok")
+    // A fallback account is the login that would not resolve, not a resolved
+    // login: only `ok` when at least one account really resolved here.
+    const resolved = diagnosis.accounts.some(
+      (account) => account.id !== fallbackAccountId(providerOf(account.id), diagnosis.source),
+    )
+    if (resolved) parts.push("ok")
     for (const failure of diagnosis.failures) parts.push(`${failure.reason}: ${failure.detail}`)
     if (diagnosis.unsupported.length > 0) {
       parts.push(`unsupported: ${diagnosis.unsupported.join(", ")}`)

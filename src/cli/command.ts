@@ -26,6 +26,8 @@ const sourcesJson = (diagnoses: ReadonlyArray<SourceDiagnosis>): string =>
     diagnoses.map((diagnosis) => ({
       source: diagnosis.source,
       accounts: diagnosis.accounts,
+      // Failures report `reason` and `detail` only; a rate-limit `retryAfter`
+      // stays a cache concern and is not part of the `--sources` report.
       failures: diagnosis.failures.map((failure) => ({
         reason: failure.reason,
         detail: failure.detail,
@@ -39,7 +41,10 @@ const sourcesJson = (diagnoses: ReadonlyArray<SourceDiagnosis>): string =>
 /**
  * Renders the report for `slash-usage [account] [--json] [--refresh]
  * [--sources]`. Exit 0 covers every rendered report, even all-`Unknown` ones;
- * failures are unreadable config or cache, not unknown accounts.
+ * failures are unreadable config or cache, not unknown accounts. The
+ * `[account]` filter matches a source's tag, location, or account id or name;
+ * `--sources --json` keeps the empty array when nothing matches so the output
+ * stays parseable.
  */
 export const report = Effect.fnUntraced(function* (options: ReportOptions) {
   const service = yield* Usage
@@ -52,6 +57,9 @@ export const report = Effect.fnUntraced(function* (options: ReportOptions) {
         ...diagnosis.accounts.flatMap((account) => [account.id, account.name]),
       ]),
     )
+    if (filtered.length === 0 && options.account !== undefined && options.json !== true) {
+      return `No sources match "${options.account}".`
+    }
     return options.json === true ? sourcesJson(filtered) : formatSources(filtered)
   }
   const readings = yield* service.all(options.refresh === true ? { refresh: true } : undefined)

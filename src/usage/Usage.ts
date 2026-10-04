@@ -95,9 +95,10 @@ export interface SourceDiagnosis {
 
 /**
  * A stable id for a login that would not resolve (expired, forbidden): the
- * provider plus where the login lives. It can never collide with a resolved
- * id (an organisation or account id), and it lets the CLI show the login as
- * `Unknown` with the resolve reason instead of dropping it.
+ * provider plus where the login lives. In practice it never collides with a
+ * resolved id (an organisation or account id is a UUID or hex string, not a
+ * `tag:location` path), and it lets the CLI show the login as `Unknown` with
+ * the resolve reason instead of dropping it.
  */
 export const fallbackAccountId = (provider: Provider, source: Source): AccountId => {
   switch (source._tag) {

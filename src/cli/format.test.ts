@@ -121,6 +121,48 @@ describe("formatSources", () => {
     expect(lines[2]).toContain("no-credential: Codex auth.json is absent")
     expect(lines[3]).toContain("unsupported: github-copilot")
   })
+
+  test("a fallback login lists its failure without ok", () => {
+    const table = formatSources([
+      {
+        source: { _tag: "claude-code", configDir: "/home/fake/.claude" },
+        accounts: [
+          {
+            id: makeAccountId("anthropic", "claude-code:/home/fake/.claude"),
+            sources: [{ _tag: "claude-code", configDir: "/home/fake/.claude" }],
+          },
+        ],
+        failures: [new ReadError({ reason: "auth-expired", detail: "Claude OAuth token expired" })],
+        unsupported: [],
+      },
+    ])
+    const [row = ""] = table.split("\n").slice(1)
+    expect(row).toContain("auth-expired: Claude OAuth token expired")
+    expect(row).not.toMatch(/(?:^|\s)ok(?:;|\s|$)/)
+  })
+
+  test("a location with both a resolved and a fallback account stays ok", () => {
+    const table = formatSources([
+      {
+        source: { _tag: "pi", agentDir: "/home/fake/.pi/agent" },
+        accounts: [
+          {
+            id: makeAccountId("openai", "acct-1"),
+            sources: [{ _tag: "pi", agentDir: "/home/fake/.pi/agent" }],
+          },
+          {
+            id: makeAccountId("anthropic", "pi:/home/fake/.pi/agent"),
+            sources: [{ _tag: "pi", agentDir: "/home/fake/.pi/agent" }],
+          },
+        ],
+        failures: [new ReadError({ reason: "auth-expired", detail: "Claude OAuth token expired" })],
+        unsupported: [],
+      },
+    ])
+    const [row = ""] = table.split("\n").slice(1)
+    expect(row).toContain("ok")
+    expect(row).toContain("auth-expired: Claude OAuth token expired")
+  })
 })
 
 describe("readingsJson", () => {
@@ -128,5 +170,17 @@ describe("readingsJson", () => {
     const parsed = JSON.parse(readingsJson([snapshot])) as Array<Record<string, unknown>>
     expect(parsed).toHaveLength(1)
     expect(parsed[0]).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
+  })
+
+  test("encodes Unknown readings with their reason", () => {
+    const unknown: Reading = {
+      _tag: "Unknown",
+      account: { id: makeAccountId("openai", "acct-1"), sources: [] },
+      reason: "auth-expired",
+      detail: "ChatGPT usage rejected the token",
+    }
+    const parsed = JSON.parse(readingsJson([unknown])) as Array<Record<string, unknown>>
+    expect(parsed).toHaveLength(1)
+    expect(parsed[0]).toMatchObject({ _tag: "Unknown", reason: "auth-expired" })
   })
 })

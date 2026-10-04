@@ -13,11 +13,11 @@ Run it from this checkout with `bun ./src/cli/bin.ts` (or `bun run slash-usage`)
 
 ```
 $ slash-usage
-account                                         plan  window  used   resets-in  via       age
-anthropic:155d577c-ba5c-447d-9893-0b3b26b13f17  pro   5h      1%     4h 58m     endpoint  1s
-anthropic:155d577c-ba5c-447d-9893-0b3b26b13f17  pro   week    96%    10h 58m    endpoint  1s
-openai:05e36a49-3b7e-4f3a-8d92-7dbe84a3e8a0     -     5h      0%     4h 59m     cli       0s
-openai:05e36a49-3b7e-4f3a-8d92-7dbe84a3e8a0     -     week    19%    6d 2h      cli       0s
+account               plan    window       used  resets-in  via       age
+anthropic:org-example pro     5h           1%    4h 58m     endpoint  1s
+anthropic:org-example pro     week         96%   10h 58m    endpoint  1s
+openai:acct-example   -       5h           0%    4h 59m     cli       0s
+openai:acct-example   -       week         19%   6d 2h      cli       0s
 ```
 
 - `slash-usage [account]` shows one row per window: the account (your
@@ -31,10 +31,20 @@ openai:05e36a49-3b7e-4f3a-8d92-7dbe84a3e8a0     -     week    19%    6d 2h      
 - `slash-usage --refresh` ignores cached snapshots and fetches again
   (a recorded rate-limit back-off is still honoured).
 - `slash-usage --sources` lists every source location, what it found, and why
-  not — including pi store keys with no reader yet.
+  not — including pi store keys with no reader yet. A location whose login
+  would not resolve (expired, missing scope) lists its failure without `ok`;
+  only a resolved login reads `ok`. With `[account]`, only sources whose tag,
+  location, or account id or name contains the text are shown. With `--json`,
+  the diagnoses print as JSON instead (failures carry `reason` and `detail`).
+  A filter that matches no source prints `No sources match "...".`.
 - `slash-usage observe --from claude-statusline` reads Claude Code's
   statusline JSON from stdin, records it as a passive snapshot, and prints
-  nothing.
+  nothing. `--from` only accepts `claude-statusline`; anything else — or
+  running with a TTY stdin instead of a pipe — exits 1 with a usage error.
+  With several Claude accounts it records for the first Anthropic
+  account in discovery order — a fallback id when the login would not
+  resolve, so enterprise tokens without windows still record. Needs
+  bash/zsh for the process substitution in the snippet below.
 
 Snapshots cache for 5 minutes; the first run may take seconds while Codex's
 app-server starts.
