@@ -102,7 +102,8 @@ const CursorSandRecommendation = Schema.Struct({
   kind: Schema.optionalKey(Schema.String),
 })
 
-export const CursorSandUsage = Schema.Struct({  currentPeriodStart: Schema.optionalKey(Schema.String),
+export const CursorSandUsage = Schema.Struct({
+  currentPeriodStart: Schema.optionalKey(Schema.String),
   usagePercent: Schema.optionalKey(Schema.Number),
   nextResetTimestampUtc: Schema.optionalKey(Schema.String),
   hasAvailableUsage: Schema.optionalKey(Schema.Boolean),
@@ -575,9 +576,9 @@ export const readCursor = Effect.fnUntraced(function* (options?: CursorOptions) 
     }
     return yield* outcome.failure
   }
-  return yield* (pending ??
+  return yield* pending ??
     new ReadError({
       reason: "no-credential",
       detail: "Cursor has no editor session or CLI token",
-    }))
+    })
 })
