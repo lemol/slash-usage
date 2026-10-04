@@ -4,7 +4,6 @@
 
 ## Milestone 2
 
-- [ ] [13 - Spike: cursor CLI agent token and usage summary](./milestone-2/13-spike-cursor-cli-agent-token-and-usage-summary.md)
 - [ ] [14 - Spike: antigravity agy usage and auth](./milestone-2/14-spike-antigravity-agy-usage-and-auth.md)
 - [ ] [15 - Spike: opencode auth store and Go usage](./milestone-2/15-spike-opencode-auth-store-and-go-usage.md)
 - [ ] [16 - Domain: four providers and sources](./milestone-2/16-domain-four-providers-and-sources.md)

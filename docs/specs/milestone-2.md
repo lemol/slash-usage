@@ -40,11 +40,47 @@ when it delivers: the recorded shape, the identity field, the token location
    headers observed. Scrubbed fixture:
    `src/sources/testing/muse-key.json`, decoded by the draft
    `MuseKeyResponse` Schema.
-2. **cursor.** Find the CLI agent token path and confirm whether it shares the
-   editor login; confirm the macOS `state.vscdb` location; confirm
-   `GET https://cursor.com/api/usage-summary` with the
-   `WorkosCursorSessionToken` cookie and an `Origin` header returns the
-   monthly pools and billing-cycle bounds; note any rate limiting.
+2. **cursor (recorded 2026-10-04, task 13).** The CLI agent token lives in
+   the Keychain item `cursor-access-token` (a JWT from
+   `https://authentication.cursor.sh`; a `cursor-refresh-token` item sits
+   beside it and is never touched). `~/.cursor/cli-config.json` carries
+   identity only (`authInfo` with `email`, `displayName`, `userId`, `authId`),
+   no token. The editor login lives in
+   `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`,
+   `ItemTable` key `cursorAuth/accessToken`, beside `cursorAuth/refreshToken`
+   (holding the same value on the recorded machine), `cachedEmail`,
+   `cachedSignUpType` and `stripeMembershipType`; no
+   `glass.lastSignedInAuthId` key exists there. Both tokens are JWTs with the
+   same `sub` (hash-matched) but different payloads: one account, distinct
+   tokens. Identity is the JWT `sub`; the cookie user id is the `sub` after
+   its last `|`. The recorded editor token had expired while the CLI token
+   stayed valid, so discovery tries both and merges. The source location
+   field is `userDir`, defaulting to the platform Cursor `User` directory;
+   the Keychain names are fixed. `GET
+   https://cursor.com/api/usage-summary` with cookie
+   `WorkosCursorSessionToken=<userId>%3A%3A<JWT>` returns HTTP 200
+   `application/json` carrying `billingCycleStart`/`billingCycleEnd` (ISO),
+   `membershipType`, `limitType`, `isUnlimited`, two display messages,
+   `individualUsage.plan` (cents `used`/`limit`/`remaining`, `breakdown` with
+   `included`/`bonus`/`total`, `autoPercentUsed`/`apiPercentUsed`/
+   `totalPercentUsed` in percentage units), `individualUsage.onDemand`
+   (`limit`/`remaining` null when off) and `teamUsage` (`{}` here). A bare
+   JWT without the `<userId>%3A%3A` prefix 401s with
+   `{"error":"not_authenticated",...}`. `Origin` is sent but not required
+   for the GET (200 with and without). No rate-limit headers appear on the
+   200 or the 401s and no 429 was observed; the shared back-off applies
+   unseen. `POST .../api/dashboard/get-sand-usage-status` with `{}` and an
+   `Origin` header returns HTTP 200 with the Grok Bot lane (`usagePercent`,
+   `hasAvailableUsage`, `hasNonZeroIncludedLimit`, upgrade recommendations,
+   `onDemandSettings`, plan labels); the recorded response carries no reset
+   stamp. `GET .../api/auth/me` answers 204 empty with and without a cookie
+   and is not a useful probe. No CLI quota command exists (`status`/`about`
+   report auth and account only), and no environment override for session
+   discovery was found (`CURSOR_API_KEY` and `CURSOR_API_ENDPOINT` appear in
+   `cursor-agent --help` but are unprobed). Scrubbed fixtures:
+   `src/sources/testing/cursor-usage-summary.json` and
+   `src/sources/testing/cursor-sand-usage.json`, decoded by the draft
+   `CursorUsageSummary` and `CursorSandUsage` Schemas.
 3. **antigravity.** Confirm `agy -p "/usage" --output-format json` returns
    `command.data.groups[].buckets[]` with `remaining_fraction` and
    `reset_time` without starting an agent turn; find the agy configuration
@@ -89,18 +125,20 @@ when it delivers: the recorded shape, the identity field, the token location
 
 ### `cursor`
 
-- **Discovery:** the editor session first (`state.vscdb`
-  `cursorAuth/accessToken` or `glass.lastSignedInAuthId`, Keychain item
-  `cursor-access-token`), then the CLI agent token (§0.2). Both resolve to
-  the same account and merge.
+- **Discovery:** the editor session first (`<userDir>/globalStorage/state.vscdb`
+  `cursorAuth/accessToken`; `glass.lastSignedInAuthId` was absent on the
+  recorded machine), then the CLI agent token (Keychain item
+  `cursor-access-token`, §0.2). Both resolve to the same account and merge.
 - **Identity:** the JWT `sub`, decoded locally without a network probe.
-- **Endpoint:** `GET https://cursor.com/api/usage-summary` with the session
-  cookie and an `Origin` header. Cursor bills monthly: the reset is the
-  billing-cycle end, and the windows are the per-pool used/limit pairs with
-  `scope` naming the pool (Cursor models, other models). On-demand
-  spend/limit is a separate dollar cap on the same cycle. A Grok Bot weekly
-  lane, when present, is best effort and never fails the monthly bars.
-- No CLI quota command and no files path are expected; the spike confirms.
+- **Endpoint:** `GET https://cursor.com/api/usage-summary` with cookie
+  `WorkosCursorSessionToken=<userId>%3A%3A<JWT>` (`userId` is the `sub`
+  after its last `|`) and an `Origin` header, sent though not required for
+  the GET. Cursor bills monthly: the reset is the billing-cycle end, and
+  the windows are the per-pool used/limit pairs with `scope` naming the
+  pool (Cursor models, other models). On-demand spend/limit is a separate
+  dollar cap on the same cycle. A Grok Bot weekly lane, when present, is
+  best effort and never fails the monthly bars.
+- No CLI quota command and no files path exist; the spike confirms.
 
 ### `antigravity`
 
@@ -146,7 +184,7 @@ harness's documented environment override:
 | source       | extra field | environment                                |
 | ------------ | ----------- | ------------------------------------------ |
 | `muse`       | `configDir` | `MUSE_AUTH_PATH`, `XDG_CONFIG_HOME`        |
-| `cursor`     | (spike §0.2)| (spike §0.2)                               |
+| `cursor`     | `userDir`     | none found (§0.2)                          |
 | `antigravity`| (spike §0.3)| (spike §0.3)                               |
 | `opencode`   | (spike §0.4)| `OPENCODE_GO_API_KEY`                      |
 

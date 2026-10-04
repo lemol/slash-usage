@@ -1,0 +1,36 @@
+{
+  "currentPeriodStart": "2026-01-30T18:03:21.985Z",
+  "usagePercent": 0,
+  "hasAvailableUsage": true,
+  "hasNonZeroIncludedLimit": true,
+  "upgradeRecommendation": {
+    "cta": {
+      "label": "Upgrade to Pro+",
+      "url": {
+        "url": "https://cursor.com/api/auth/checkoutDeepControl?tier=pro_plus"
+      }
+    },
+    "supportingText": "Get $500 of Grok Bot usage each week with Pro+",
+    "kind": "upgrade-to-pro-plus-for-more-usage"
+  },
+  "upgradeRecommendations": [
+    {
+      "cta": {
+        "label": "Upgrade to Pro+",
+        "url": {
+          "url": "https://cursor.com/api/auth/checkoutDeepControl?tier=pro_plus"
+        }
+      },
+      "supportingText": "Get $500 of Grok Bot usage each week with Pro+",
+      "kind": "upgrade-to-pro-plus-for-more-usage"
+    }
+  ],
+  "onDemandSettings": {
+    "visible": true,
+    "eligible": true,
+    "dashboardUrl": "https://cursor.com/dashboard/spending?for=github%7Cuser_RECORDED"
+  },
+  "grokPlanLabel": "Grok Bot Plan",
+  "cursorPlanName": "Pro",
+  "billingBrand": "SAND_BILLING_BRAND_CURSOR"
+}

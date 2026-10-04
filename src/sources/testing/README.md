@@ -18,6 +18,12 @@ field replaced with placeholders.
   handling.
 - `muse-key.json`: scrubbed recorded response from `POST /muse-code/key`
   (task 12 spike), with active rolling and weekly subscription windows.
+- `cursor-usage-summary.json`: scrubbed recorded response from
+  `GET cursor.com/api/usage-summary` (task 13 spike), with an exhausted plan
+  pool, disabled on-demand and an empty team block; billing dates shifted.
+- `cursor-sand-usage.json`: scrubbed recorded response from
+  `POST cursor.com/api/dashboard/get-sand-usage-status` (task 13 spike), with
+  the dashboard user id replaced and no reset stamp in the shape.
 
 All tests run against fake HTTP, Keychain, process, and file system layers; no test
 touches live credentials or network endpoints.
