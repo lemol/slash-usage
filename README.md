@@ -25,8 +25,9 @@ openai:acct-example   -       week         19%   6d 2h      cli       0s
   reset, how the snapshot was read, and how old it is. An `Unknown` row shows
   its reason where the window would be; a stale row marks its `via` and keeps
   the snapshot's age. With `[account]`, only accounts whose id or name
-  contains the text are shown. Exit 0 whenever the command ran, even if every
-  account is unknown.
+  contains the text are shown. A filter that matches no account prints
+  `No accounts match "...".` (`[]` with `--json`). Exit 0 whenever the
+  command ran, even if every account is unknown.
 - `slash-usage --json` prints the same readings as `Reading[]`.
 - `slash-usage --refresh` ignores cached snapshots and fetches again
   (a recorded rate-limit back-off is still honoured).
@@ -36,7 +37,8 @@ openai:acct-example   -       week         19%   6d 2h      cli       0s
   only a resolved login reads `ok`. With `[account]`, only sources whose tag,
   location, or account id or name contains the text are shown. With `--json`,
   the diagnoses print as JSON instead (failures carry `reason` and `detail`).
-  A filter that matches no source prints `No sources match "...".`.
+  A filter that matches no source prints `No sources match "...".`
+  (`[]` with `--json`).
 - `slash-usage observe --from claude-statusline` reads Claude Code's
   statusline JSON from stdin, records it as a passive snapshot, and prints
   nothing. `--from` only accepts `claude-statusline`; anything else — or

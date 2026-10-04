@@ -43,8 +43,8 @@ const sourcesJson = (diagnoses: ReadonlyArray<SourceDiagnosis>): string =>
  * [--sources]`. Exit 0 covers every rendered report, even all-`Unknown` ones;
  * failures are unreadable config or cache, not unknown accounts. The
  * `[account]` filter matches a source's tag, location, or account id or name;
- * `--sources --json` keeps the empty array when nothing matches so the output
- * stays parseable.
+ * with `--json` a filter that matches nothing prints `[]` so the output
+ * stays parseable, otherwise a `No ... match` message.
  */
 export const report = Effect.fnUntraced(function* (options: ReportOptions) {
   const service = yield* Usage
@@ -66,7 +66,7 @@ export const report = Effect.fnUntraced(function* (options: ReportOptions) {
   const filtered = readings.filter((reading) =>
     matches(options.account, [reading.account.id, reading.account.name]),
   )
-  if (filtered.length === 0 && options.account !== undefined) {
+  if (filtered.length === 0 && options.account !== undefined && options.json !== true) {
     return `No accounts match "${options.account}".`
   }
   if (options.json === true) return readingsJson(filtered)

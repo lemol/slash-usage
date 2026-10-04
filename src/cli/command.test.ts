@@ -101,6 +101,14 @@ describe("report", () => {
       fakes,
     ))
 
+  test("--json with a filter that matches nothing prints an empty array", () =>
+    run(
+      Effect.gen(function* () {
+        expect(yield* report({ json: true, account: "nope" })).toBe("[]")
+      }),
+      fakes,
+    ))
+
   test("--refresh fetches again", async () => {
     let calls = 0
     await run(
