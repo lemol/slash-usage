@@ -4,7 +4,6 @@
 
 ## Milestone 2
 
-- [ ] [16 - Domain: four providers and sources](./milestone-2/16-domain-four-providers-and-sources.md)
 - [ ] [17 - Config: extra locations for new sources](./milestone-2/17-config-extra-locations-for-new-sources.md)
 - [ ] [18 - Muse source](./milestone-2/18-muse-source.md)
 - [ ] [19 - Cursor source](./milestone-2/19-cursor-source.md)
