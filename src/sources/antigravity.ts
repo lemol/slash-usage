@@ -104,13 +104,21 @@ const decodeJwt = (
   token: string,
 ): Option.Option<{ readonly sub: string; readonly email?: string }> => {
   const trimmed = token.trim()
+
   if (trimmed === "") return Option.none()
+
   const payload = trimmed.split(".")[1]
+
   if (payload === undefined) return Option.none()
+
   const text = Base64Url.decodeString(payload)
+
   if (text._tag === "Failure") return Option.none()
+
   const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(JwtPayload))(text.success)
+
   if (Option.isNone(decoded)) return Option.none()
+
   return Option.some({
     sub: decoded.value.sub,
     ...(decoded.value.email !== undefined && { email: decoded.value.email }),
@@ -131,14 +139,17 @@ const resetInstant = Schema.decodeUnknownOption(Schema.DateTimeUtcFromString)
 export const discoverAntigravity = Effect.fnUntraced(function* (options?: AntigravityOptions) {
   const path = yield* Path.Path
   const fs = yield* FileSystem.FileSystem
+
   const configError = () =>
     new ReadError({
       reason: "unreachable",
       detail: "Antigravity config directory could not be determined",
     })
+
   const geminiDir =
     options?.geminiDir ??
     path.join(yield* Config.NonEmptyString("HOME").pipe(Effect.mapError(configError)), ".gemini")
+
   const source = { _tag: "antigravity", geminiDir } as const
 
   const tokenPath = path.join(geminiDir, "antigravity-cli", "antigravity-oauth-token")
@@ -155,8 +166,10 @@ export const discoverAntigravity = Effect.fnUntraced(function* (options?: Antigr
     const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(AntigravityOAuthTokenFile))(
       tokenContent.value,
     )
+
     if (Option.isSome(parsed) && parsed.value.id_token !== undefined) {
       const claims = decodeJwt(parsed.value.id_token)
+
       if (Option.isSome(claims)) {
         sub = claims.value.sub
         email = claims.value.email
@@ -168,12 +181,15 @@ export const discoverAntigravity = Effect.fnUntraced(function* (options?: Antigr
     const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(OAuthCredsFile))(
       credsContent.value,
     )
+
     if (Option.isSome(parsed)) {
       if (parsed.value.access_token !== undefined) {
         fallbackToken = Redacted.make(parsed.value.access_token)
       }
+
       if (sub === undefined && parsed.value.id_token !== undefined) {
         const claims = decodeJwt(parsed.value.id_token)
+
         if (Option.isSome(claims)) {
           sub = claims.value.sub
           email = claims.value.email
@@ -232,6 +248,7 @@ export const readAntigravityCli = Effect.fnUntraced(
           }),
       ),
     )
+
     const exit = yield* handle.exitCode.pipe(
       Effect.mapError(
         () =>
@@ -246,6 +263,7 @@ export const readAntigravityCli = Effect.fnUntraced(
       const isAuth =
         output.toLowerCase().includes("authentication failed") ||
         output.toLowerCase().includes("unauthenticated")
+
       return yield* new ReadError({
         reason: isAuth ? "auth-expired" : "unreachable",
         detail: `agy exited with code ${exit}: ${output.trim()}`,
@@ -268,6 +286,7 @@ export const readAntigravityCli = Effect.fnUntraced(
       const isAuth =
         (json.error ?? "").toLowerCase().includes("authentication failed") ||
         (json.error ?? "").toLowerCase().includes("unauthenticated")
+
       return yield* new ReadError({
         reason: isAuth ? "auth-expired" : "unreachable",
         detail: json.error ?? `agy returned status ${json.status}`,
@@ -276,6 +295,7 @@ export const readAntigravityCli = Effect.fnUntraced(
 
     const groups = json.command?.data?.groups ?? []
     const windows: Window[] = []
+
     for (const group of groups) {
       for (const bucket of group.buckets ?? []) {
         if (bucket.remaining_fraction !== undefined) {
@@ -299,6 +319,7 @@ export const readAntigravityCli = Effect.fnUntraced(
     }
 
     const account = resolveAntigravity(discovery)
+
     return {
       _tag: "Snapshot",
       account,
@@ -335,6 +356,7 @@ export type RetrieveUserQuotaResponse = typeof RetrieveUserQuotaResponse.Type
 const seconds = Schema.decodeUnknownOption(
   Schema.NumberFromString.pipe(Schema.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0))),
 )
+
 const instant = Schema.decodeUnknownOption(Schema.DateTimeUtcFromString)
 const httpDate = Schema.decodeUnknownOption(
   Schema.String.check(
@@ -350,6 +372,7 @@ export const readAntigravityEndpoint = Effect.fnUntraced(
     const base = HttpClientRequest.post(
       "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota",
     ).pipe(HttpClientRequest.bearerToken(Redacted.value(token)), HttpClientRequest.acceptJson)
+
     // Spec §0.3 records `{"project"}` from `:loadCodeAssist`; this fallback is
     // best-effort without that probe, so we post an empty JSON object.
     const request = yield* HttpClientRequest.bodyJson(base, {}).pipe(
@@ -387,6 +410,7 @@ export const readAntigravityEndpoint = Effect.fnUntraced(
                   ),
                 ),
             })
+
       return yield* new ReadError({
         reason: "rate-limited",
         detail: "Cloud Code Assist retrieveUserQuota returned HTTP 429",
@@ -437,14 +461,17 @@ export const readAntigravityEndpoint = Effect.fnUntraced(
 
     const now = yield* DateTime.now
     const windows: Window[] = []
+
     for (const bucket of body.buckets ?? []) {
       if (bucket.remainingFraction !== undefined) {
         const reset = Option.getOrUndefined(resetInstant(bucket.resetTime))
         let span: Window["span"] = "5h"
+
         if (reset !== undefined) {
           const diff = DateTime.toEpochMillis(reset) - DateTime.toEpochMillis(now)
           span = diff <= 5 * 3600 * 1000 ? "5h" : "week"
         }
+
         const scope = bucket.modelId ?? bucket.tokenType
         windows.push({
           span,
@@ -463,6 +490,7 @@ export const readAntigravityEndpoint = Effect.fnUntraced(
     }
 
     const account = resolveAntigravity(discovery)
+
     return {
       _tag: "Snapshot",
       account,
@@ -486,11 +514,14 @@ export const readAntigravityEndpoint = Effect.fnUntraced(
 export const readAntigravity = Effect.fnUntraced(function* (options?: AntigravityOptions) {
   const discovery = yield* discoverAntigravity(options)
   const cliResult = yield* Effect.result(readAntigravityCli(discovery, options))
+
   if (cliResult._tag === "Success") {
     return cliResult.success
   }
+
   if (discovery.fallbackToken !== undefined) {
     return yield* readAntigravityEndpoint(discovery, discovery.fallbackToken)
   }
+
   return yield* cliResult.failure
 })

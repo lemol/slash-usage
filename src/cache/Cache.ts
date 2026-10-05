@@ -76,8 +76,10 @@ export class Cache extends Context.Service<
 const defaultDirectory = Effect.gen(function* () {
   const path = yield* Path.Path
   const xdg = yield* Config.option(Config.NonEmptyString("XDG_CACHE_HOME"))
+
   // XDG asks to ignore a relative path.
   if (Option.isSome(xdg) && path.isAbsolute(xdg.value)) return path.join(xdg.value, "slash-usage")
+
   return path.join(yield* Config.NonEmptyString("HOME"), ".cache", "slash-usage")
 })
 
@@ -115,6 +117,7 @@ const make = Effect.fnUntraced(function* (options?: CacheOptions) {
   const save = (entry: Entry) => {
     const file = fileOf(entry.account.id)
     const temporary = `${file}.${processes.pid}.tmp`
+
     return fs
       .writeFileString(temporary, encodeEntry(entry), { mode: 0o600 })
       .pipe(Effect.andThen(fs.rename(temporary, file)), Effect.mapError(failed(file)))
@@ -168,6 +171,7 @@ const make = Effect.fnUntraced(function* (options?: CacheOptions) {
       const maxAge = Duration.fromInputUnsafe(readOptions?.maxAge ?? defaultMaxAge)
       const refresh = readOptions?.refresh ?? false
       const askedAt = yield* DateTime.now
+
       // Fresh enough for this request: within maxAge, or with refresh, observed
       // since the request began (another process fetched while this one waited).
       const answers = (snapshot: Snapshot, now: DateTime.Utc) =>
@@ -176,10 +180,13 @@ const make = Effect.fnUntraced(function* (options?: CacheOptions) {
           : isFresh(snapshot, now, maxAge)
 
       const cached = yield* load(account)
+
       if (!refresh && cached.snapshot !== undefined && isFresh(cached.snapshot, askedAt, maxAge)) {
         return current(account, cached.snapshot)
       }
+
       const waiting = backingOff(account, cached, askedAt)
+
       if (Option.isSome(waiting)) return waiting.value
 
       return yield* locked(
@@ -188,19 +195,26 @@ const make = Effect.fnUntraced(function* (options?: CacheOptions) {
           // Another process may have fetched, or been told to back off, while this one waited.
           const entry = yield* load(account)
           const now = yield* DateTime.now
+
           if (entry.snapshot !== undefined && answers(entry.snapshot, now)) {
             return current(account, entry.snapshot)
           }
+
           const stillWaiting = backingOff(account, entry, now)
+
           if (Option.isSome(stillWaiting)) return stillWaiting.value
 
           const fetched = yield* Effect.result(fetch)
+
           if (fetched._tag === "Success") {
             const snapshot = current(account, fetched.success)
             yield* save({ account, snapshot })
+
             return snapshot
           }
+
           const error = fetched.failure
+
           if (error.reason === "rate-limited") {
             const at = yield* DateTime.now
             yield* save({
@@ -209,6 +223,7 @@ const make = Effect.fnUntraced(function* (options?: CacheOptions) {
               backoff: nextBackoff(entry.backoff, at, error.retryAfter),
             })
           }
+
           return fallback(account, entry, error.reason, error.detail)
         }),
       ).pipe(
@@ -235,6 +250,7 @@ const make = Effect.fnUntraced(function* (options?: CacheOptions) {
         const newer =
           entry.snapshot === undefined ||
           DateTime.isGreaterThan(snapshot.observedAt, entry.snapshot.observedAt)
+
         if (newer) {
           yield* save({
             ...entry,

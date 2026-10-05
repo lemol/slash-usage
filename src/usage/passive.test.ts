@@ -17,6 +17,7 @@ const start = "2026-10-03T04:00:00Z"
 const run = <A, E>(body: Effect.Effect<A, E>) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse(start))
+
     return yield* body
   }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise)
 
@@ -64,6 +65,7 @@ describe("fromClaudeRateLimitEvent", () => {
           },
           account,
         )
+
         expect(snapshot.windows).toEqual([
           {
             span: "5h",
@@ -81,6 +83,7 @@ describe("fromClaudeRateLimitEvent", () => {
           { rate_limit_info: { unifiedWindows: { five_hour: { utilization: 37.5 } } } },
           account,
         )
+
         expect(snapshot.windows).toEqual([{ span: "5h", usedRatio: 1 }])
       }),
     ))
@@ -98,6 +101,7 @@ describe("fromClaudeRateLimitEvent", () => {
             account,
           ),
         )
+
         expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
       }),
     ))
@@ -108,6 +112,7 @@ describe("fromClaudeRateLimitEvent", () => {
         const result = yield* Effect.result(
           fromClaudeRateLimitEvent({ type: "assistant", secret: "REDACTED-value" }, account),
         )
+
         expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
         expect(JSON.stringify(result)).toContain("rate_limit_info")
         expect(JSON.stringify(result)).not.toContain("REDACTED-value")
@@ -156,6 +161,7 @@ describe("fromClaudeStatusline", () => {
             account,
           ),
         )
+
         expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
       }),
     ))
@@ -166,6 +172,7 @@ describe("fromClaudeStatusline", () => {
         const result = yield* Effect.result(
           fromClaudeStatusline({ hook_event_name: "Statusline" }, account),
         )
+
         expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
         expect(JSON.stringify(result)).toContain("rate_limits")
       }),

@@ -42,6 +42,7 @@ const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1({
   leafHook: (issue) => issue._tag,
   checkHook: () => "InvalidValue",
 })
+
 const safeFields = new Set([
   "rate_limit_info",
   "unifiedWindows",
@@ -69,6 +70,7 @@ const shapeError = (where: string, error: Schema.SchemaError): ReadError =>
 /** stream-json lines arrive as text; parsed objects decode directly. */
 const asJson = (where: string, input: unknown): Effect.Effect<unknown, ReadError> => {
   if (typeof input !== "string") return Effect.succeed(input)
+
   return Effect.try({
     try: () => JSON.parse(input) as unknown,
     catch: () => new ReadError({ reason: "shape-changed", detail: `${where}: not JSON` }),
@@ -87,8 +89,10 @@ export const fromClaudeRateLimitEvent = Effect.fnUntraced(function* (
   const decoded = yield* Schema.decodeUnknownEffect(RateLimitEvent)(
     yield* asJson("Claude rate_limit_event", event),
   ).pipe(Effect.mapError((error) => shapeError("Claude rate_limit_event", error)))
+
   const unified = decoded.rate_limit_info.unifiedWindows
   const windows: Window[] = []
+
   if (unified.five_hour) {
     windows.push({
       span: "5h",
@@ -98,6 +102,7 @@ export const fromClaudeRateLimitEvent = Effect.fnUntraced(function* (
       }),
     })
   }
+
   if (unified.seven_day) {
     windows.push({
       span: "week",
@@ -107,12 +112,14 @@ export const fromClaudeRateLimitEvent = Effect.fnUntraced(function* (
       }),
     })
   }
+
   if (windows.length === 0) {
     return yield* new ReadError({
       reason: "shape-changed",
       detail: "Claude rate_limit_event: unifiedWindows (no quota windows)",
     })
   }
+
   return {
     _tag: "Snapshot",
     account,
@@ -131,8 +138,10 @@ export const fromClaudeStatusline = Effect.fnUntraced(function* (input: unknown,
   const decoded = yield* Schema.decodeUnknownEffect(StatuslineInput)(
     yield* asJson("Claude statusline", input),
   ).pipe(Effect.mapError((error) => shapeError("Claude statusline", error)))
+
   const limits = decoded.rate_limits
   const windows: Window[] = []
+
   if (limits.five_hour) {
     windows.push({
       span: "5h",
@@ -142,6 +151,7 @@ export const fromClaudeStatusline = Effect.fnUntraced(function* (input: unknown,
       }),
     })
   }
+
   if (limits.seven_day) {
     windows.push({
       span: "week",
@@ -151,12 +161,14 @@ export const fromClaudeStatusline = Effect.fnUntraced(function* (input: unknown,
       }),
     })
   }
+
   if (windows.length === 0) {
     return yield* new ReadError({
       reason: "shape-changed",
       detail: "Claude statusline: rate_limits (no quota windows)",
     })
   }
+
   return {
     _tag: "Snapshot",
     account,

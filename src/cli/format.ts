@@ -10,9 +10,13 @@ export const formatDuration = (millis: number): string => {
   const minutes = Math.floor(totalSeconds / 60)
   const hours = Math.floor(minutes / 60)
   const days = Math.floor(hours / 24)
+
   if (days > 0) return hours % 24 > 0 ? `${days}d ${hours % 24}h` : `${days}d`
+
   if (hours > 0) return minutes % 60 > 0 ? `${hours}h ${minutes % 60}m` : `${hours}h`
+
   if (minutes > 0) return `${minutes}m`
+
   return `${totalSeconds}s`
 }
 
@@ -49,11 +53,13 @@ const table = (
   const widths = header.map((cell, index) =>
     Math.max(cell.length, ...rows.map((row) => row[index]?.length ?? 0)),
   )
+
   const line = (cells: ReadonlyArray<string>) =>
     cells
       .map((cell, index) => cell.padEnd(widths[index] ?? cell.length))
       .join("  ")
       .trimEnd()
+
   return [line(header), ...rows.map(line)].join("\n")
 }
 
@@ -64,32 +70,41 @@ const table = (
  */
 export const formatTable = (readings: ReadonlyArray<ReadingValue>, now: DateTime.Utc): string => {
   if (readings.length === 0) return "No accounts found."
+
   const rows: string[][] = []
+
   for (const reading of readings) {
     const account = accountOf(reading)
     const plan = reading.account.plan ?? "-"
+
     if (reading._tag === "Unknown") {
       rows.push([account, plan, `unknown: ${reading.reason}`, "-", "-", "-", "-"])
       continue
     }
+
     const age = formatDuration(
       DateTime.toEpochMillis(now) - DateTime.toEpochMillis(reading.observedAt),
     )
+
     const via = reading.stale ? `${reading.via} (stale)` : reading.via
+
     for (const window of reading.windows) {
       const span =
         window.scope === undefined
           ? formatSpan(window.span)
           : `${formatSpan(window.span)} (${window.scope})`
+
       const resets =
         window.resetsAt === undefined
           ? "-"
           : DateTime.toEpochMillis(window.resetsAt) <= DateTime.toEpochMillis(now)
             ? "due"
             : formatDuration(DateTime.toEpochMillis(window.resetsAt) - DateTime.toEpochMillis(now))
+
       rows.push([account, plan, span, formatPercent(window.usedRatio), resets, via, age])
     }
   }
+
   return table(["account", "plan", "window", "used", "resets-in", "via", "age"], rows)
 }
 
@@ -104,12 +119,17 @@ export const formatSources = (diagnoses: ReadonlyArray<SourceDiagnosis>): string
       diagnosis.accounts.some(
         (account) => account.id !== fallbackAccountId(providerOf(account.id), diagnosis.source),
       ) && !diagnosis.failures.some((failure) => failure.reason === "needs-approval")
+
     if (resolved) parts.push("ok")
+
     for (const failure of diagnosis.failures) parts.push(`${failure.reason}: ${failure.detail}`)
+
     if (diagnosis.unsupported.length > 0) {
       parts.push(`unsupported: ${diagnosis.unsupported.join(", ")}`)
     }
+
     if (parts.length === 0) parts.push("no supported login")
+
     return [
       diagnosis.source._tag,
       locationOf(diagnosis.source),
@@ -119,6 +139,7 @@ export const formatSources = (diagnoses: ReadonlyArray<SourceDiagnosis>): string
       parts.join("; "),
     ]
   })
+
   return table(["source", "location", "account", "status"], rows)
 }
 

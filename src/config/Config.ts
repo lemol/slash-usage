@@ -76,12 +76,17 @@ export const emptyConfig: ResolvedConfig = {
 export const resolveConfig = (file: ConfigFile): ResolvedConfig => {
   const names = new Map<AccountId, string>()
   const hidden = new Set<AccountId>()
+
   for (const [id, entry] of Object.entries(file.accounts ?? {})) {
     const accountId = id as AccountId
+
     if (entry.name !== undefined) names.set(accountId, entry.name)
+
     if (entry.hidden === true) hidden.add(accountId)
   }
+
   const sources = file.sources
+
   return {
     names,
     hidden,
@@ -106,10 +111,12 @@ export class ConfigError extends Schema.TaggedError<ConfigError>()("ConfigError"
 export const defaultConfigPath = Effect.gen(function* () {
   const path = yield* Path.Path
   const xdg = yield* Config.option(Config.NonEmptyString("XDG_CONFIG_HOME"))
+
   // XDG asks to ignore a relative path.
   if (Option.isSome(xdg) && path.isAbsolute(xdg.value)) {
     return path.join(xdg.value, "slash-usage", "config.json")
   }
+
   return path.join(yield* Config.NonEmptyString("HOME"), ".config", "slash-usage", "config.json")
 })
 
@@ -143,6 +150,7 @@ export const loadConfig = Effect.fnUntraced(function* (options?: { readonly path
           }),
       ),
     ))
+
   const raw = yield* fs.readFileString(path).pipe(
     Effect.map(Option.some),
     Effect.catchIf(
@@ -151,19 +159,25 @@ export const loadConfig = Effect.fnUntraced(function* (options?: { readonly path
     ),
     Effect.mapError(() => new ConfigError({ path, detail: "config file could not be read" })),
   )
+
   if (Option.isNone(raw)) return emptyConfig
+
   const parsed: unknown = yield* Effect.try({
     try: () => JSON.parse(raw.value) as unknown,
     catch: () => new ConfigError({ path, detail: "config file is not valid JSON" }),
   })
+
   const file = yield* Schema.decodeUnknownEffect(ConfigFile)(parsed).pipe(
     Effect.mapError((error) => decodeError(path, error)),
   )
+
   const isAccountId = Schema.decodeUnknownOption(AccountId)
+
   for (const id of Object.keys(file.accounts ?? {})) {
     if (Option.isNone(isAccountId(id))) {
       return yield* new ConfigError({ path, detail: `config file names an unknown account: ${id}` })
     }
   }
+
   return resolveConfig(file)
 })

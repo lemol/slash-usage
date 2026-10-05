@@ -17,6 +17,7 @@ export class Processes extends Context.Service<
         Effect.sync(() => {
           try {
             process.kill(pid, 0)
+
             return true
           } catch (error) {
             // EPERM: the process exists but belongs to someone else.

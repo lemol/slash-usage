@@ -24,10 +24,13 @@ const rules: Record<string, { modules: string[]; packages: string[] }> = {
 // runner and the Bun platform services (a real file system in a temporary
 // directory); runtime code may not import either.
 const testingPackages = ["bun:test", "@effect/platform-bun"]
+
 const isTestingFile = (path: string) => {
   const [, second] = path.split(sep)
+
   return second === "testing.ts" || second === "testing"
 }
+
 const isTestFile = (path: string) => path.endsWith(".test.ts")
 
 const srcRoot = resolve(import.meta.dir, "..", "src")
@@ -47,22 +50,31 @@ const allows = (entry: string, specifier: string) =>
 export const violations = (file: string, source: string): string[] => {
   const module = file.split(sep)[0] ?? ""
   const rule = rules[module]
+
   if (rule === undefined || !file.includes(sep)) return [`${file}: not inside a known module`]
+
   const mayTest = isTestingFile(file) || isTestFile(file)
 
   return specifiersOf(source).flatMap((specifier) => {
     if (specifier.startsWith(".")) {
       const target = relative(srcRoot, resolve(srcRoot, dirname(file), specifier))
       const targetModule = target.split(sep)[0] ?? ""
+
       if (target.startsWith("..")) return [`${file}: imports ${specifier}, outside src`]
+
       if (isTestingFile(target) && !mayTest) {
         return [`${file}: runtime code imports test helpers (${specifier})`]
       }
+
       if (targetModule === module || rule.modules.includes(targetModule)) return []
+
       return [`${file}: module ${module} must not import module ${targetModule}`]
     }
+
     if (mayTest && testingPackages.some((entry) => allows(entry, specifier))) return []
+
     if (rule.packages.some((entry) => allows(entry, specifier))) return []
+
     return [`${file}: module ${module} must not import package ${specifier}`]
   })
 }
@@ -73,6 +85,7 @@ describe("module boundaries", () => {
     const found = files.flatMap((file) =>
       violations(file, readFileSync(join(srcRoot, file), "utf8")),
     )
+
     expect(found).toEqual([])
   })
 
@@ -94,9 +107,11 @@ describe("module boundaries", () => {
 
     test("lets sources, cache and config use domain and not each other", () => {
       const domain = 'import { Reading } from "../domain/index.ts"'
+
       for (const module of ["sources", "cache", "config"]) {
         expect(violations(at(module, "a.ts"), domain)).toEqual([])
       }
+
       expect(
         violations(at("sources", "codex.ts"), 'import { x } from "../cache/index.ts"'),
       ).toEqual([`${at("sources", "codex.ts")}: module sources must not import module cache`])
@@ -115,6 +130,7 @@ describe("module boundaries", () => {
         'import { Cache } from "../cache/index.ts"',
         'import { Config } from "../config/index.ts"',
       ].join("\n")
+
       expect(violations(at("usage", "Usage.ts"), source)).toEqual([])
       expect(violations(at("cli", "main.ts"), 'import { Usage } from "../usage/index.ts"')).toEqual(
         [],

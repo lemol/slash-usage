@@ -59,6 +59,7 @@ export interface UsageOptions {
 /** Overrides an account's person-given name when the config names it. */
 export const nameAccount = (account: Account, config: ResolvedConfig): Account => {
   const name = config.names.get(account.id)
+
   return name === undefined || name === account.name ? account : { ...account, name }
 }
 
@@ -80,6 +81,7 @@ const ambientEffect = Effect.gen(function* () {
     httpClient: yield* HttpClient.HttpClient,
   }
 })
+
 type Ambient = Effect.Success<typeof ambientEffect>
 
 const withAmbient = <A, E, R>(
@@ -215,6 +217,7 @@ export class Usage extends Context.Service<
         const openai = yield* OpenAI
         const muse = yield* Muse
         const ambient: Ambient = yield* ambientEffect
+
         return makeUsage(liveDeps(options?.configPath, { anthropic, openai, muse }, ambient), cache)
       }),
     )
@@ -256,6 +259,7 @@ export const makeUsage = (deps: UsageDeps, cache: Cache["Service"]) =>
         const config = forCall(yield* deps.loadResolved, options)
         const discovered = yield* deps.discoverAccounts(config)
         const accounts = applyConfig(discovered, config)
+
         return yield* Effect.forEach(accounts, (account) =>
           cache.read(nameAccount(account, config), deps.readAccount(account, config), options),
         )
@@ -264,6 +268,7 @@ export const makeUsage = (deps: UsageDeps, cache: Cache["Service"]) =>
       Effect.gen(function* () {
         const config = forCall(yield* deps.loadResolved, options)
         const named = nameAccount(account, config)
+
         return yield* cache.read(named, deps.readAccount(named, config), options)
       }),
     observe: (snapshot) => cache.record(snapshot),
@@ -271,6 +276,7 @@ export const makeUsage = (deps: UsageDeps, cache: Cache["Service"]) =>
       Effect.gen(function* () {
         const config = forCall(yield* deps.loadResolved, options)
         const diagnoses = yield* deps.diagnoseSources(config)
+
         return diagnoses.map((diagnosis) => ({
           ...diagnosis,
           accounts: diagnosis.accounts.map((account) => nameAccount(account, config)),
@@ -304,21 +310,28 @@ const defaultSource = Effect.fnUntraced(function* (
   kind: "claude-code" | "codex" | "pi" | "muse" | "cursor" | "antigravity" | "opencode",
 ): Effect.fn.Return<Source, never, Path.Path> {
   const path = yield* Path.Path
+
   // Best effort only: an unreadable environment reads as unset.
   const env = (name: string): Effect.Effect<Option.Option<string>, never> =>
     Config.option(Config.NonEmptyString(name)).pipe(
       Effect.orElseSucceed((): Option.Option<string> => Option.none()),
     )
+
   const at = Effect.fnUntraced(function* (
     overrideName: string,
     ...rest: ReadonlyArray<string>
   ): Effect.fn.Return<string, never, never> {
     const override = yield* env(overrideName)
+
     if (Option.isSome(override)) return override.value
+
     const home = yield* env("HOME")
+
     if (Option.isSome(home)) return path.join(home.value, ...rest)
+
     return "(unknown)"
   })
+
   switch (kind) {
     case "claude-code":
       return { _tag: "claude-code", configDir: yield* at("CLAUDE_CONFIG_DIR", ".claude") }
@@ -330,37 +343,52 @@ const defaultSource = Effect.fnUntraced(function* (
       // `MUSE_AUTH_PATH` names the auth file itself, so the source location
       // is its directory; otherwise the XDG config home or `~/.config/muse`.
       const authPath = yield* env("MUSE_AUTH_PATH")
+
       if (Option.isSome(authPath)) return { _tag: "muse", configDir: path.dirname(authPath.value) }
+
       const xdg = yield* env("XDG_CONFIG_HOME")
+
       if (Option.isSome(xdg) && path.isAbsolute(xdg.value)) {
         return { _tag: "muse", configDir: path.join(xdg.value, "muse") }
       }
+
       const home = yield* env("HOME")
-      if (Option.isSome(home))
+
+      if (Option.isSome(home)) {
         return { _tag: "muse", configDir: path.join(home.value, ".config", "muse") }
+      }
+
       return { _tag: "muse", configDir: "(unknown)" }
     }
     case "cursor": {
       // No environment override found (§0.2): the platform Cursor `User` directory.
       const home = yield* env("HOME")
+
       if (Option.isNone(home)) return { _tag: "cursor", userDir: "(unknown)" }
+
       return { _tag: "cursor", userDir: defaultCursorUserDir(home.value) }
     }
     case "antigravity": {
       // No environment override found (§0.3): `geminiDir` defaults to `~/.gemini`.
       const home = yield* env("HOME")
+
       if (Option.isNone(home)) return { _tag: "antigravity", geminiDir: "(unknown)" }
+
       return { _tag: "antigravity", geminiDir: path.join(home.value, ".gemini") }
     }
     case "opencode": {
       const xdg = yield* env("XDG_DATA_HOME")
+
       if (Option.isSome(xdg) && path.isAbsolute(xdg.value)) {
         return { _tag: "opencode", dataDir: path.join(xdg.value, "opencode") }
       }
+
       const home = yield* env("HOME")
+
       if (Option.isSome(home)) {
         return { _tag: "opencode", dataDir: path.join(home.value, ".local", "share", "opencode") }
       }
+
       return { _tag: "opencode", dataDir: "(unknown)" }
     }
   }
@@ -396,6 +424,7 @@ const diagnoseAll = (
       failures: ReadError[],
     ) {
       const outcome = yield* Effect.result(resolve)
+
       if (outcome._tag === "Success") {
         const account = outcome.success
         accounts.push(account)
@@ -404,8 +433,10 @@ const diagnoseAll = (
           source,
           ...(account.plan !== undefined && { plan: account.plan }),
         })
+
         return
       }
+
       failures.push(outcome.failure)
       const fallback: Account = { id: fallbackAccountId(provider, source), sources: [source] }
       accounts.push(fallback)
@@ -418,12 +449,14 @@ const diagnoseAll = (
       const outcome = yield* Effect.result(
         discoverClaudeCode(configDir === undefined ? undefined : { configDir, skipKeychain: true }),
       )
+
       const source: Source =
         outcome._tag === "Success"
           ? outcome.success.source
           : configDir === undefined
             ? yield* defaultSource("claude-code")
             : { _tag: "claude-code", configDir }
+
       if (outcome._tag === "Failure") {
         failures.push(outcome.failure)
       } else {
@@ -435,8 +468,10 @@ const diagnoseAll = (
           failures,
         )
       }
+
       diagnoses.push({ source, accounts, failures, unsupported: [] })
     }
+
     for (const home of [undefined, ...config.extraCodex]) {
       const accounts: Account[] = []
       const failures: ReadError[] = []
@@ -447,6 +482,7 @@ const diagnoseAll = (
           : home === undefined
             ? yield* defaultSource("codex")
             : { _tag: "codex", home }
+
       if (outcome._tag === "Failure") {
         failures.push(outcome.failure)
       } else {
@@ -458,26 +494,32 @@ const diagnoseAll = (
           failures,
         )
       }
+
       diagnoses.push({ source, accounts, failures, unsupported: [] })
     }
+
     for (const agentDir of [undefined, ...config.extraPi]) {
       const accounts: Account[] = []
       const failures: ReadError[] = []
       const outcome = yield* Effect.result(
         discoverPi(agentDir === undefined ? undefined : { agentDir }),
       )
+
       const source: Source =
         outcome._tag === "Success"
           ? outcome.success.source
           : agentDir === undefined
             ? yield* defaultSource("pi")
             : { _tag: "pi", agentDir }
+
       if (outcome._tag === "Failure") {
         failures.push(outcome.failure)
         diagnoses.push({ source, accounts, failures, unsupported: [] })
         continue
       }
+
       const discovery = outcome.success
+
       if (discovery.anthropic !== undefined) {
         const credential = discovery.anthropic
         yield* resolveLogin(
@@ -488,6 +530,7 @@ const diagnoseAll = (
           failures,
         )
       }
+
       if (discovery.openai !== undefined) {
         const credential = discovery.openai
         yield* resolveLogin(
@@ -498,8 +541,10 @@ const diagnoseAll = (
           failures,
         )
       }
+
       diagnoses.push({ source, accounts, failures, unsupported: discovery.unsupported })
     }
+
     for (const configDir of [undefined, ...config.extraMuse]) {
       const accounts: Account[] = []
       const failures: ReadError[] = []
@@ -510,19 +555,23 @@ const diagnoseAll = (
             : { configDir, skipKeychain: true },
         ),
       )
+
       const source: Source =
         outcome._tag === "Success"
           ? outcome.success.source
           : configDir === undefined
             ? yield* defaultSource("muse")
             : { _tag: "muse", configDir }
+
       if (outcome._tag === "Failure" && outcome.failure.reason === "needs-approval") {
         // The token is there but reading it would prompt: the account still
         // shows, as `Unknown`, under the email the auth file records, so the
         // row keeps its id (and cached snapshot) once the read is allowed.
         const failure = outcome.failure
         const email = yield* museAuthEmail(configDir === undefined ? undefined : { configDir })
+
         if (Option.isSome(email)) failures.push(failure)
+
         yield* resolveLogin(
           Option.match(email, {
             onSome: (value) =>
@@ -548,26 +597,31 @@ const diagnoseAll = (
           failures,
         )
       }
+
       diagnoses.push({ source, accounts, failures, unsupported: [] })
     }
+
     for (const userDir of [undefined, ...config.extraCursor]) {
       const accounts: Account[] = []
       const failures: ReadError[] = []
       const outcome = yield* Effect.result(
         discoverCursor(userDir === undefined ? undefined : { userDir }),
       )
+
       const source: Source =
         outcome._tag === "Success"
           ? outcome.success.source
           : userDir === undefined
             ? yield* defaultSource("cursor")
             : { _tag: "cursor", userDir }
+
       if (outcome._tag === "Failure") {
         failures.push(outcome.failure)
       } else {
         // Both legs resolve locally to the same account and merge; an expired
         // leg surfaces at fetch, which tries the editor first.
         const discovery = outcome.success
+
         if (discovery.editor !== undefined) {
           const credential = discovery.editor
           yield* resolveLogin(
@@ -578,6 +632,7 @@ const diagnoseAll = (
             failures,
           )
         }
+
         if (discovery.cli !== undefined) {
           const credential = discovery.cli
           yield* resolveLogin(
@@ -589,20 +644,24 @@ const diagnoseAll = (
           )
         }
       }
+
       diagnoses.push({ source, accounts, failures, unsupported: [] })
     }
+
     for (const geminiDir of [undefined, ...config.extraAntigravity]) {
       const accounts: Account[] = []
       const failures: ReadError[] = []
       const outcome = yield* Effect.result(
         discoverAntigravity(geminiDir === undefined ? undefined : { geminiDir }),
       )
+
       const source: Source =
         outcome._tag === "Success"
           ? outcome.success.source
           : geminiDir === undefined
             ? yield* defaultSource("antigravity")
             : { _tag: "antigravity", geminiDir }
+
       if (outcome._tag === "Failure") {
         failures.push(outcome.failure)
       } else {
@@ -616,26 +675,32 @@ const diagnoseAll = (
           failures,
         )
       }
+
       diagnoses.push({ source, accounts, failures, unsupported: [] })
     }
+
     for (const dataDir of [undefined, ...config.extraOpencode]) {
       const accounts: Account[] = []
       const failures: ReadError[] = []
       const outcome = yield* Effect.result(
         discoverOpenCode(dataDir === undefined ? undefined : { dataDir }),
       )
+
       const source: Source =
         outcome._tag === "Success"
           ? outcome.success.source
           : dataDir === undefined
             ? yield* defaultSource("opencode")
             : { _tag: "opencode", dataDir }
+
       if (outcome._tag === "Failure") {
         failures.push(outcome.failure)
         diagnoses.push({ source, accounts, failures, unsupported: [] })
         continue
       }
+
       const discovery = outcome.success
+
       if (discovery.go !== undefined) {
         // The Go endpoint returns no identity, so the account id is the
         // store-location fallback (§0.4); both keys merge into one row.
@@ -643,9 +708,11 @@ const diagnoseAll = (
           id: makeAccountId("opencode", discovery.source.dataDir),
           sources: [discovery.source],
         }
+
         accounts.push(account)
         sightings.push({ id: account.id, source: discovery.source })
       }
+
       if (discovery.anthropic !== undefined) {
         const credential = discovery.anthropic
         yield* resolveLogin(
@@ -656,6 +723,7 @@ const diagnoseAll = (
           failures,
         )
       }
+
       if (discovery.openai !== undefined) {
         const credential = discovery.openai
         yield* resolveLogin(
@@ -666,8 +734,10 @@ const diagnoseAll = (
           failures,
         )
       }
+
       diagnoses.push({ source, accounts, failures, unsupported: discovery.unsupported })
     }
+
     return { diagnoses, sightings }
   })
 
@@ -686,6 +756,7 @@ const readLive = (
   Effect.gen(function* () {
     const { anthropic, openai, muse } = providers
     const attempts: Array<Effect.Effect<Snapshot, ReadError, LiveEnv>> = []
+
     for (const source of account.sources) {
       switch (source._tag) {
         case "claude-code":
@@ -717,20 +788,24 @@ const readLive = (
               // read as this account.
               const provider = providerOf(account.id)
               const ways: Array<Effect.Effect<Snapshot, ReadError, LiveEnv>> = []
+
               if (provider === "anthropic" && discovery.anthropic !== undefined) {
                 const credential = discovery.anthropic
                 ways.push(anthropic.read(account, credential))
               }
+
               if (provider === "openai" && discovery.openai !== undefined) {
                 const credential = discovery.openai
                 ways.push(openai.read(account, credential))
               }
+
               if (ways.length === 0) {
                 return yield* new ReadError({
                   reason: "no-credential",
                   detail: "Pi store has no supported subscription login",
                 })
               }
+
               return yield* firstSuccess(ways)
             }),
           )
@@ -762,29 +837,35 @@ const readLive = (
               // login must never read as this account.
               const provider = providerOf(account.id)
               const ways: Array<Effect.Effect<Snapshot, ReadError, LiveEnv>> = []
+
               if (provider === "opencode" && discovery.go !== undefined) {
                 ways.push(readOpenCodeGo(discovery))
               }
+
               if (provider === "anthropic" && discovery.anthropic !== undefined) {
                 const credential = discovery.anthropic
                 ways.push(anthropic.read(account, credential))
               }
+
               if (provider === "openai" && discovery.openai !== undefined) {
                 const credential = discovery.openai
                 ways.push(openai.read(account, credential))
               }
+
               if (ways.length === 0) {
                 return yield* new ReadError({
                   reason: "no-credential",
                   detail: "OpenCode store has no supported subscription login",
                 })
               }
+
               return yield* firstSuccess(ways)
             }),
           )
           break
       }
     }
+
     return yield* firstSuccess(attempts)
   })
 
@@ -793,14 +874,20 @@ const firstSuccess = <R>(
 ): Effect.Effect<Snapshot, ReadError, R> =>
   Effect.gen(function* () {
     const failures: ReadError[] = []
+
     for (const attempt of attempts) {
       const outcome = yield* Effect.result(attempt)
+
       if (outcome._tag === "Success") return outcome.success
+
       failures.push(outcome.failure)
     }
-    return yield* failures.find((failure) => failure.reason !== "unreachable") ??
-      failures[0] ??
-      new ReadError({ reason: "no-credential", detail: "Account has no source to read" })
+
+    return yield* (
+      failures.find((failure) => failure.reason !== "unreachable") ??
+        failures[0] ??
+        new ReadError({ reason: "no-credential", detail: "Account has no source to read" })
+    )
   })
 
 const liveDeps = (

@@ -29,7 +29,6 @@ import {
   museAuthEmail,
   readMuse,
 } from "./muse.ts"
-import key from "./testing/muse-key.json"
 import {
   type FakeResponse,
   fakeFiles,
@@ -37,6 +36,7 @@ import {
   fakeMuseKeychain,
   fakeSecurity,
 } from "./testing.ts"
+import key from "./testing/muse-key.json"
 
 describe("muse key response", () => {
   test("decodes the recorded quota shape", () => {
@@ -55,6 +55,7 @@ describe("muse key response", () => {
 
 const token = "muse-access-token"
 const home = "/home/fake"
+
 const run = <A, E>(
   body: Effect.Effect<A, E, Muse | MuseKeychain | FileSystem.FileSystem | Path.Path>,
   options: {
@@ -70,8 +71,10 @@ const run = <A, E>(
 ) => {
   const keychain = options.keychain ?? fakeMuseKeychain()
   const files = options.files ?? fakeFiles({})
+
   return Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse("2026-10-03T04:00:00Z"))
+
     return yield* body
   }).pipe(
     Effect.provide(
@@ -85,11 +88,13 @@ const run = <A, E>(
     Effect.runPromise,
   )
 }
+
 const oauthFile = JSON.stringify({
   providers: {
     meta: { access_token: token, mechanism: "oauth", refresh_token: "REDACTED-refresh" },
   },
 })
+
 const keychainSecret = JSON.stringify({
   secret_schema_version: 1,
   api_key: "api-key-placeholder",
@@ -130,6 +135,7 @@ test("an explicit configDir beats MUSE_AUTH_PATH", async () => {
     files,
     env: { MUSE_AUTH_PATH: "/override/auth.json" },
   })
+
   expect(login.source).toEqual({ _tag: "muse", configDir: "/explicit" })
   expect(files.reads).toEqual(["/explicit/auth.json"])
 })
@@ -140,6 +146,7 @@ test("an absent file does not open the Keychain", async () => {
     keychain,
     env: { HOME: home },
   })
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: { reason: "no-credential", detail: "Muse auth file is absent" },
@@ -154,6 +161,7 @@ test("an unreadable file is unreachable and does not open the Keychain", async (
     files: fakeFiles({}, true),
     env: { HOME: home },
   })
+
   expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
   expect(keychain.calls.count).toBe(0)
 })
@@ -164,6 +172,7 @@ test("a non-oauth mechanism is an API-key login", async () => {
       providers: { meta: { access_token: token, mechanism: "api_key" } },
     }),
   })
+
   const keychain = fakeMuseKeychain(keychainSecret)
   const result = await run(Effect.result(discoverMuse()), { files, keychain, env: { HOME: home } })
   expect(result).toMatchObject({
@@ -180,11 +189,13 @@ test("a file without a token reads the Keychain access token", async () => {
       providers: { meta: { mechanism: "oauth", storage: "keychain" } },
     }),
   })
+
   const login = await run(discoverMuse({ allowKeychain: true }), {
     files,
     keychain: fakeMuseKeychain(keychainSecret),
     env: { HOME: home },
   })
+
   expect(Redacted.value(login.credential.accessToken)).toBe("keychain-access-token")
   expect(JSON.stringify(login)).not.toContain("api-key-placeholder")
   expect(JSON.stringify(login)).not.toContain("keychain-access-token")
@@ -196,11 +207,13 @@ test("a Keychain item with only an API key is unsupported-plan", async () => {
       providers: { meta: { storage: "keychain" } },
     }),
   })
+
   const result = await run(Effect.result(discoverMuse({ allowKeychain: true })), {
     files,
     keychain: fakeMuseKeychain(JSON.stringify({ api_key: "api-key-placeholder" })),
     env: { HOME: home },
   })
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: { reason: "unsupported-plan", detail: "Muse API-key login has no subscription" },
@@ -213,10 +226,12 @@ test("skipKeychain does not read the default item", async () => {
   const files = fakeFiles({
     "/extra/auth.json": JSON.stringify({ providers: { meta: { storage: "keychain" } } }),
   })
+
   const result = await run(
     Effect.result(discoverMuse({ configDir: "/extra", skipKeychain: true })),
     { files, keychain },
   )
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: { reason: "no-credential", detail: "Muse auth file has no access token" },
@@ -230,11 +245,14 @@ test("uses a fixed read-only security command", async () => {
     Effect.provide(MuseKeychain.layer.pipe(Layer.provide(security.layer))),
     Effect.runPromise,
   )
+
   if (process.platform !== "darwin") {
     expect(Option.isNone(value)).toBe(true)
     expect(security.commands).toEqual([])
+
     return
   }
+
   expect(Option.getOrUndefined(value)).toBe(keychainSecret)
   expect(security.commands[0]).toMatchObject({
     command: "/usr/bin/security",
@@ -251,15 +269,18 @@ macTest("waits two minutes for a person to answer the Keychain prompt", async ()
     const fiber = yield* Effect.forkChild(
       Effect.flatMap(MuseKeychain, (kc) => Effect.result(kc.read)),
     )
+
     yield* TestClock.adjust("1 minute")
     const early = fiber.pollUnsafe()
     yield* TestClock.adjust("1 minute")
+
     return { early, outcome: yield* Fiber.join(fiber) }
   }).pipe(
     Effect.provide(MuseKeychain.layer.pipe(Layer.provide(security.layer))),
     Effect.provide(TestClock.layer()),
     Effect.runPromise,
   )
+
   expect(result.early).toBeUndefined()
   expect(result.outcome).toMatchObject({
     _tag: "Failure",
@@ -283,6 +304,7 @@ macTest("looks the item up by its attributes only, which never prompts", async (
     Effect.provide(MuseKeychain.layer.pipe(Layer.provide(security.layer))),
     Effect.runPromise,
   )
+
   expect(present).toBe(true)
   expect(security.commands[0]).toMatchObject({
     command: "/usr/bin/security",
@@ -297,6 +319,7 @@ macTest("an absent item does not exist", async () => {
     Effect.provide(MuseKeychain.layer.pipe(Layer.provide(security.layer))),
     Effect.runPromise,
   )
+
   expect(present).toBe(false)
 })
 
@@ -311,6 +334,7 @@ test("a Keychain login needs approval and nothing prompts", async () => {
     keychain,
     env: { HOME: home },
   })
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: {
@@ -332,6 +356,7 @@ test("without approval, a token-less file and no Keychain item is no-credential"
     keychain,
     env: { HOME: home },
   })
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: { reason: "no-credential", detail: "Muse auth file has no access token" },
@@ -346,6 +371,7 @@ test("the auth file's email names a login awaiting approval", async () => {
     }),
     "/blank/auth.json": JSON.stringify({ providers: { meta: { user_email: " " } } }),
   })
+
   expect(await run(museAuthEmail(), { files })).toEqual(Option.some("user@example.com"))
   expect(await run(museAuthEmail({ configDir: "/blank" }), { files })).toEqual(Option.none())
   expect(await run(museAuthEmail({ configDir: "/absent" }), { files })).toEqual(Option.none())
@@ -381,6 +407,7 @@ test("an access token without mechanism is shape-changed", async () => {
       providers: { meta: { access_token: "REDACTED-bad" } },
     }),
   })
+
   const keychain = fakeMuseKeychain(keychainSecret)
   const result = await run(Effect.result(discoverMuse()), { files, keychain, env: { HOME: home } })
   expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
@@ -394,6 +421,7 @@ test("a Keychain failure surfaces unreachable", async () => {
     keychain: fakeMuseKeychain(undefined, true),
     env: { HOME: home },
   })
+
   expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
 })
 
@@ -403,6 +431,7 @@ test("an empty Keychain after a token-less file is no-credential", async () => {
     keychain: fakeMuseKeychain(),
     env: { HOME: home },
   })
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: { reason: "no-credential", detail: "Muse auth file has no access token" },
@@ -415,12 +444,15 @@ macTest.each([44, 1])("Keychain exit %s", async (exit) => {
     Effect.provide(MuseKeychain.layer.pipe(Layer.provide(security.layer))),
     Effect.runPromise,
   )
+
   if (exit === 44) {
     expect(result._tag).toBe("Success")
+
     if (result._tag === "Success") expect(Option.isNone(result.success)).toBe(true)
   } else {
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
   }
+
   expect(JSON.stringify(result)).not.toContain("REDACTED-output")
   expect(security.released.count).toBe(1)
 })
@@ -433,14 +465,17 @@ test("reads rolling and weekly windows from the recorded fixture", async () => {
     files,
     keychain: fakeMuseKeychain(),
   })
+
   const req = http.requests[0]
   expect([req?.method, req?.url]).toEqual(["POST", "https://api.meta.ai/muse-code/key"])
   expect(req?.headers.authorization).toBe(`Bearer ${token}`)
   expect(req?.headers["x-api-version"]).toBe("1.0.0")
   expect(req?.body._tag).toBe("Uint8Array")
+
   if (req?.body._tag === "Uint8Array") {
     expect(new TextDecoder().decode(req.body.body)).toBe('{"onboard":false}')
   }
+
   expect(snapshot.account).toEqual({
     id: "muse:user@example.com",
     plan: "Recorded Tier",
@@ -460,10 +495,12 @@ test("refuses redirects", async () => {
   let redirect: string | undefined
   const client = HttpClient.make((request, _url, _signal, fiber) => {
     redirect = Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect
+
     return Effect.succeed(
       HttpClientResponse.fromWeb(request, new Response(JSON.stringify(key), { status: 200 })),
     )
   })
+
   await run(readMuse({ configDir: "/m" }), {
     http: { requests: [], layer: Layer.succeed(HttpClient.HttpClient, client) },
     files: fakeFiles({ "/m/auth.json": oauthFile }),
@@ -477,6 +514,7 @@ test("a 302 is unreachable and is not followed", async () => {
     http,
     files: fakeFiles({ "/m/auth.json": oauthFile }),
   })
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: { reason: "unreachable", detail: "Muse key refused a redirect" },
@@ -489,6 +527,7 @@ test("an inactive subscription is unsupported-plan", async () => {
     responses: [{ body: { ...key, is_subs_active: false } }],
     files: fakeFiles({ "/m/auth.json": oauthFile }),
   })
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: { reason: "unsupported-plan", detail: "Muse subscription is inactive" },
@@ -500,6 +539,7 @@ test("a missing weekly window stays absent", async () => {
     responses: [{ body: { ...key, subs_usage: { window: key.subs_usage.window } } }],
     files: fakeFiles({ "/m/auth.json": oauthFile }),
   })
+
   expect(snapshot.windows.map((window) => window.span)).toEqual(["5h"])
 })
 
@@ -510,6 +550,7 @@ test("an API-key login makes no HTTP request", async () => {
       providers: { meta: { access_token: token, mechanism: "api_key" } },
     }),
   })
+
   const result = await run(Effect.result(readMuse({ configDir: "/m" })), { http, files })
   expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unsupported-plan" } })
   expect(http.requests).toEqual([])
@@ -523,6 +564,7 @@ test("classifies the rolling window from its duration", async () => {
       responses: [{ body: { ...key, subs_usage: { window } } }],
       ...museFile,
     })
+
   const over = await read({ used_percent: 150, window_duration_mins: 300 })
   expect(over.windows[0]?.usedRatio).toBe(1)
   const asWeek = await read({ used_percent: 10, window_duration_mins: 10080 })
@@ -537,6 +579,7 @@ test("an active subscription with no windows is unsupported-plan", async () => {
     responses: [{ body: { ...key, subs_usage: {} } }],
     ...museFile,
   })
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: { reason: "unsupported-plan", detail: "Muse reported no quota windows" },
@@ -552,6 +595,7 @@ test.each(["is_subs_active", "user_email"] as const)(
       responses: [{ body }],
       ...museFile,
     })
+
     expect(result).toMatchObject({
       _tag: "Failure",
       failure: { reason: "shape-changed", detail: `Muse key: ${field} is absent` },
@@ -569,6 +613,7 @@ test("a bad window field is shape-changed without the rejected value", async () 
     ],
     ...museFile,
   })
+
   expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
   expect(JSON.stringify(result)).toContain("used_percent")
   expect(JSON.stringify(result)).not.toContain("REDACTED-bad")
@@ -584,6 +629,7 @@ test.each([
     responses: [response],
     ...museFile,
   })
+
   expect(result).toMatchObject({ _tag: "Failure", failure: { reason } })
   expect(JSON.stringify(result)).not.toContain(token)
 })
@@ -602,8 +648,11 @@ test.each([
     ],
     ...museFile,
   })
+
   expect(result._tag).toBe("Failure")
+
   if (result._tag !== "Failure") return
+
   expect(result.failure.reason).toBe("rate-limited")
   const actual = result.failure.retryAfter
   expect(actual === undefined ? undefined : Duration.toSeconds(actual)).toBe(seconds)
@@ -617,14 +666,17 @@ test("bounds the key request to 15 seconds", async () => {
       HttpClient.make(() => Effect.never),
     ),
   }
+
   const result = await run(
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(Effect.result(readMuse({ configDir: "/m" })))
       yield* TestClock.adjust("15 seconds")
+
       return yield* Fiber.join(fiber)
     }),
     { http, ...museFile },
   )
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: { reason: "unreachable", detail: "Muse key request timed out" },

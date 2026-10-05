@@ -3,15 +3,16 @@ import { DateTime, Duration, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import type { Account, ReadError } from "../domain/index.ts"
 import { OpenAI, OpenAICredential } from "./openai.ts"
+import { type FakeResponse, fakeHttp } from "./testing.ts"
 import changed from "./testing/openai-changed.json"
 import usage from "./testing/openai-usage.json"
 import weeklyOnly from "./testing/openai-weekly-only.json"
-import { type FakeResponse, fakeHttp } from "./testing.ts"
 
 const credential = Schema.decodeUnknownSync(OpenAICredential)({
   accessToken: "REDACTED-access-token",
   accountId: "account-placeholder",
 })
+
 const source = { _tag: "codex", home: "/fake" } as const
 const account: Account = { id: "openai:account-placeholder", sources: [source] }
 
@@ -19,12 +20,14 @@ const run = <A, E>(body: Effect.Effect<A, E, OpenAI>, responses: ReadonlyArray<F
   const http = fakeHttp(responses)
   const result = Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse("2026-10-03T04:00:00Z"))
+
     return yield* body
   }).pipe(
     Effect.provide(OpenAI.layer.pipe(Layer.provide(http.layer))),
     Effect.provide(TestClock.layer()),
     Effect.runPromise,
   )
+
   return { result, requests: http.requests }
 }
 
@@ -34,7 +37,9 @@ const resolve = Effect.flatMap(OpenAI, (provider) => provider.resolve(credential
 const failure = async (response: FakeResponse): Promise<ReadError> => {
   const result = await run(Effect.result(read), [response]).result
   expect(result._tag).toBe("Failure")
+
   if (result._tag !== "Failure") throw new Error("Expected a failed read")
+
   return result.failure
 }
 
@@ -44,10 +49,12 @@ describe("OpenAI endpoints", () => {
       Effect.gen(function* () {
         const provider = yield* OpenAI
         const resolved = yield* provider.resolve(credential, source)
+
         return yield* provider.read(resolved, credential)
       }),
       [{ body: usage }],
     )
+
     const snapshot = await result
     expect(requests.map((r) => [r.method, r.url])).toEqual([
       ["GET", "https://chatgpt.com/backend-api/wham/usage"],
@@ -123,6 +130,7 @@ describe("OpenAI endpoints", () => {
       status: 429,
       ...(header !== undefined && { headers: { "retry-after": header } }),
     })
+
     expect(err.retryAfter === undefined ? undefined : Duration.toSeconds(err.retryAfter)).toBe(
       expected,
     )
@@ -141,6 +149,7 @@ describe("OpenAI endpoints", () => {
         },
       },
     ])
+
     const snapshot = await result
     expect(snapshot.windows[0]?.usedRatio).toBe(1)
   })
@@ -170,6 +179,7 @@ describe("OpenAI endpoints", () => {
         },
       },
     ])
+
     const snapshot = await result
     expect(snapshot.windows).toEqual([
       {

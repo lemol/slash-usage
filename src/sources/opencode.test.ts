@@ -24,13 +24,13 @@ import {
   readOpenCodeOpenAI,
 } from "./opencode.ts"
 import { discoverPi } from "./pi.ts"
+import { type FakeResponse, fakeFiles, fakeHttp } from "./testing.ts"
 import max from "./testing/claude-max.json"
 import profile from "./testing/claude-profile.json"
 import openaiUsage from "./testing/openai-usage.json"
 import store from "./testing/opencode-auth.json"
 import usage from "./testing/opencode-go-usage.json"
 import piStored from "./testing/pi-auth.json"
-import { type FakeResponse, fakeFiles, fakeHttp } from "./testing.ts"
 
 describe("opencode go usage response", () => {
   test("decodes the recorded three-window shape", () => {
@@ -56,7 +56,7 @@ describe("opencode go usage response", () => {
 describe("opencode auth store", () => {
   test("decodes the scrubbed store sample", () => {
     const decoded = Schema.decodeUnknownSync(OpenCodeAuthStore)(store)
-    expect(Object.keys(decoded).sort()).toEqual([
+    expect(Object.keys(decoded).toSorted()).toEqual([
       "github-copilot",
       "nvidia",
       "ollama",
@@ -77,6 +77,7 @@ describe("opencode auth store", () => {
 const start = "2026-10-03T04:00:00Z"
 const dataDir = "/home/fake/.local/share/opencode"
 const authPath = `${dataDir}/auth.json`
+
 const run = <A, E>(
   body: Effect.Effect<
     A,
@@ -93,6 +94,7 @@ const run = <A, E>(
   const files = options.files ?? fakeFiles({ [authPath]: JSON.stringify(store) })
   const result = Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse(start))
+
     return yield* body
   }).pipe(
     Effect.provide(Anthropic.layer.pipe(Layer.provide(http.layer))),
@@ -106,6 +108,7 @@ const run = <A, E>(
     Effect.provide(TestClock.layer()),
     Effect.runPromise,
   )
+
   return { result, requests: http.requests, files }
 }
 
@@ -127,19 +130,23 @@ describe("OpenCode discovery", () => {
       "opencode-go": { type: "api", key: "go-key" },
       opencode: { type: "api", key: "zen-key" },
     })
+
     const fromFile = await run(discoverOpenCode(), {
       files: fakeFiles({ [authPath]: file }),
     }).result
+
     expect(fromFile.go && Redacted.value(fromFile.go)).toBe("go-key")
     const zenOnly = JSON.stringify({ opencode: { type: "api", key: "zen-key" } })
     const fromZen = await run(discoverOpenCode(), {
       files: fakeFiles({ [authPath]: zenOnly }),
     }).result
+
     expect(fromZen.go && Redacted.value(fromZen.go)).toBe("zen-key")
     const fromEnv = await run(discoverOpenCode(), {
       files: fakeFiles({ [authPath]: file }),
       env: { HOME: "/home/fake", OPENCODE_GO_API_KEY: "env-go-key" },
     }).result
+
     expect(fromEnv.go && Redacted.value(fromEnv.go)).toBe("env-go-key")
     expect(JSON.stringify(fromEnv)).not.toContain("env-go-key")
   })
@@ -160,12 +167,14 @@ describe("OpenCode discovery", () => {
       files,
       env: { HOME: "/home/fake", XDG_DATA_HOME: "/xdg" },
     }).result
+
     expect(explicit.source.dataDir).toBe("/explicit")
     const content = fakeFiles({})
     const inline = await run(discoverOpenCode(), {
       files: content,
       env: { HOME: "/home/fake", OPENCODE_AUTH_CONTENT: JSON.stringify(store) },
     }).result
+
     expect(inline.source.dataDir).toBe(dataDir)
     expect(inline.unsupported).toEqual(["github-copilot", "openrouter", "ollama", "nvidia"])
     expect(content.reads).toEqual([])
@@ -176,6 +185,7 @@ describe("OpenCode discovery", () => {
       files: fakeFiles({}),
       env: { HOME: "/home/fake", OPENCODE_GO_API_KEY: "env-go-key" },
     }).result
+
     expect(go.unsupported).toEqual([])
     expect(go.go && Redacted.value(go.go)).toBe("env-go-key")
     const none = await run(Effect.result(discoverOpenCode()), { files: fakeFiles({}) }).result
@@ -186,10 +196,12 @@ describe("OpenCode discovery", () => {
     const denied = await run(Effect.result(discoverOpenCode()), {
       files: fakeFiles({}, true),
     }).result
+
     expect(denied).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
     const leaked = await run(Effect.result(discoverOpenCode()), {
       files: fakeFiles({ [authPath]: '{"openai":{"type":"oauth","access":"LEAK-ME"}}' }),
     }).result
+
     expect(leaked).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
     expect(JSON.stringify(leaked)).not.toContain("LEAK-ME")
   })
@@ -199,6 +211,7 @@ describe("OpenCode discovery", () => {
       files: fakeFiles({}, true),
       env: { HOME: "/home/fake", OPENCODE_GO_API_KEY: "env-go-key" },
     })
+
     const discovery = await result
     expect(discovery.go && Redacted.value(discovery.go)).toBe("env-go-key")
     expect(discovery.anthropic).toBeUndefined()
@@ -213,10 +226,12 @@ describe("OpenCode discovery", () => {
       files: corrupt,
       env: { HOME: "/home/fake", OPENCODE_GO_API_KEY: "env-go-key" },
     }).result
+
     expect(withKey.go && Redacted.value(withKey.go)).toBe("env-go-key")
     const withoutKey = await run(Effect.result(discoverOpenCode()), {
       files: fakeFiles({ [authPath]: "not-json{" }),
     }).result
+
     expect(withoutKey).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
   })
 
@@ -230,16 +245,19 @@ describe("OpenCode discovery", () => {
       },
       anthropic: { type: "oauth", access: "oc-claude", refresh: "drop-me" },
     })
+
     const withKey = await run(discoverOpenCode(), {
       files: fakeFiles({ [authPath]: file }),
       env: { HOME: "/home/fake", OPENCODE_GO_API_KEY: "env-go-key" },
     }).result
+
     expect(withKey.go && Redacted.value(withKey.go)).toBe("env-go-key")
     expect(withKey.openai?.accountId).toBe("acct-9")
     expect(withKey.anthropic).toBeUndefined()
     const withoutKey = await run(Effect.result(discoverOpenCode()), {
       files: fakeFiles({ [authPath]: file }),
     }).result
+
     expect(withoutKey).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
   })
 
@@ -247,10 +265,12 @@ describe("OpenCode discovery", () => {
     const files = fakeFiles({
       [authPath]: JSON.stringify({ "opencode-go": { type: "api", key: "file-key" } }),
     })
+
     const discovery = await run(discoverOpenCode(), {
       files,
       env: { HOME: "/home/fake", OPENCODE_AUTH_CONTENT: "" },
     }).result
+
     expect(discovery.go && Redacted.value(discovery.go)).toBe("file-key")
     expect(files.reads).toEqual([authPath])
   })
@@ -271,9 +291,11 @@ describe("OpenCode discovery", () => {
         expires: 1893456000000,
       },
     })
+
     const discovery = await run(discoverOpenCode(), {
       files: fakeFiles({ [authPath]: file }),
     }).result
+
     expect(discovery.openai?.accountId).toBe("acct-9")
     expect(discovery.openai && Redacted.value(discovery.openai.accessToken)).toBe("oc-oai")
     expect(discovery.anthropic?.expiresAt).toBe(1893456000000)
@@ -295,9 +317,11 @@ describe("OpenCode discovery", () => {
       nvidia: null,
       openrouter: { type: "api", key: "REDACTED" },
     })
+
     const discovery = await run(discoverOpenCode(), {
       files: fakeFiles({ [authPath]: file }),
     }).result
+
     expect(discovery.anthropic).toBeUndefined()
     expect(discovery.openai).toBeUndefined()
     expect(discovery.go).toBeUndefined()
@@ -310,6 +334,7 @@ describe("OpenCode discovery", () => {
       files,
       env: {},
     }).result
+
     expect(discovery.source.dataDir).toBe("/explicit")
     const missing = await run(Effect.result(discoverOpenCode()), { env: {} }).result
     expect(missing).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
@@ -347,6 +372,7 @@ describe("OpenCode Go", () => {
     const { result, requests } = run(readOpenCode(), {
       env: { HOME: "/home/fake", OPENCODE_GO_API_KEY: "env-go-key" },
     })
+
     expect((await result)[0]?.account.id).toBe(`opencode:${dataDir}`)
     expect(requests).toHaveLength(1)
     expect(requests[0]?.headers.authorization).toBe("Bearer env-go-key")
@@ -356,6 +382,7 @@ describe("OpenCode Go", () => {
     const body = {
       usage: { ...usage.usage, monthly: { status: "ok", resetsAt: usage.usage.monthly.resetsAt } },
     }
+
     const snapshots = await run(readOpenCode(), { responses: [{ body }] }).result
     expect(snapshots[0]?.windows.map((w) => w.span)).toEqual(["5h", "week"])
   })
@@ -382,6 +409,7 @@ describe("OpenCode Go", () => {
   ] as const)("Go failure %j", async (response, reason) => {
     const outcome = await run(Effect.result(readOpenCode()), { responses: [response] }).result
     expect(outcome).toMatchObject({ _tag: "Failure", failure: { reason } })
+
     if (reason === "rate-limited" && outcome._tag === "Failure") {
       expect(outcome.failure.retryAfter).toEqual(Duration.seconds(30))
     }
@@ -392,6 +420,7 @@ describe("OpenCode Go", () => {
       env: { HOME: "/home/fake", OPENCODE_GO_API_KEY: "env-go-key" },
       responses: [{ body: { usage: { rolling: { percent: "lots" } } } }],
     }).result
+
     expect(outcome).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
     expect(JSON.stringify(outcome)).not.toContain("env-go-key")
   })
@@ -400,6 +429,7 @@ describe("OpenCode Go", () => {
     const outcome = await run(Effect.result(readOpenCode()), {
       responses: [{ body: { usage: { rolling: { percent: -1 } } } }],
     }).result
+
     expect(outcome).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
   })
 
@@ -407,6 +437,7 @@ describe("OpenCode Go", () => {
     const outcome = await run(Effect.result(readOpenCode()), {
       responses: [{ text: '{"usage":{"rolling":{"percent":1e400}}}' }],
     }).result
+
     expect(outcome).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
   })
 
@@ -414,6 +445,7 @@ describe("OpenCode Go", () => {
     const snapshots = await run(readOpenCode(), {
       responses: [{ body: { usage: { rolling: { percent: 150 } } } }],
     }).result
+
     expect(snapshots[0]?.windows).toEqual([{ span: "5h", usedRatio: 1 }])
   })
 
@@ -421,6 +453,7 @@ describe("OpenCode Go", () => {
     const outcome = await run(Effect.result(readOpenCode()), {
       responses: [{ body: { usage: { rolling: { percent: 1, resetsAt: "not-a-date" } } } }],
     }).result
+
     expect(outcome).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
   })
 })
@@ -442,12 +475,16 @@ describe("OpenCode provider logins", () => {
         const anthropic = yield* Anthropic
         const pi = yield* discoverPi()
         const oc = yield* discoverOpenCode()
+
         if (pi.anthropic === undefined || oc.anthropic === undefined) throw new Error("both logins")
+
         const snap = yield* readOpenCodeAnthropic(oc)
         const fromPi = yield* anthropic.resolve(pi.anthropic, pi.source)
         const piSource = fromPi.sources[0]
         const ocSource = snap.account.sources[0]
+
         if (piSource === undefined || ocSource === undefined) throw new Error("one source each")
+
         return {
           snap,
           merged: mergeAccounts([
@@ -464,6 +501,7 @@ describe("OpenCode provider logins", () => {
         }),
       },
     )
+
     const { snap, merged } = await result
     expect(snap.account.id).toBe("anthropic:organization-placeholder")
     expect(merged).toEqual([
@@ -494,6 +532,7 @@ describe("OpenCode provider logins", () => {
         files: fakeFiles({ [authPath]: routed }),
       },
     )
+
     const snapshot = await result
     expect(snapshot.account).toEqual({
       id: "openai:acct-9",
@@ -527,12 +566,14 @@ describe("OpenCode provider logins", () => {
         }),
       }),
     }).result
+
     expect(both.map((s) => s.account.id)).toEqual(["anthropic:organization-placeholder"])
     const none = await run(Effect.result(readOpenCode()), {
       files: fakeFiles({
         [authPath]: JSON.stringify({ openrouter: { type: "api", key: "REDACTED" } }),
       }),
     }).result
+
     expect(none).toMatchObject({ _tag: "Failure", failure: { reason: "no-credential" } })
   })
 })

@@ -20,6 +20,7 @@ const dummyHttp = Layer.succeed(
 describe("Codex app-server process execution (slow tier)", () => {
   test("spawns a real process for codex app-server and reads rate limits over stdio", async () => {
     const dir = mkdtempSync(join(tmpdir(), "codex-slow-test-"))
+
     try {
       const authFile = join(dir, "auth.json")
       writeFileSync(
@@ -72,6 +73,7 @@ describe("Codex app-server process execution (slow tier)", () => {
 
   test("retries once when app-server process returns empty rate limits initially", async () => {
     const dir = mkdtempSync(join(tmpdir(), "codex-slow-test-"))
+
     try {
       const authFile = join(dir, "auth.json")
       writeFileSync(

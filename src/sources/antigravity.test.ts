@@ -10,10 +10,11 @@ import {
   readAntigravity,
   resolveAntigravity,
 } from "./antigravity.ts"
-import usage from "./testing/antigravity-usage.json"
 import { fakeFiles, fakeHttp, fakeSecurity } from "./testing.ts"
+import usage from "./testing/antigravity-usage.json"
 
 const start = "2026-10-04T02:00:00Z"
+
 const jwt = (sub: string, email = "test@example.com"): string =>
   `${Base64Url.encode('{"alg":"none"}')}.${Base64Url.encode(JSON.stringify({ sub, email }))}.sig`
 
@@ -32,6 +33,7 @@ const run = <A, E>(
 ) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse(start))
+
     return yield* body
   }).pipe(
     Effect.provide((options.http ?? fakeHttp([])).layer),
@@ -50,6 +52,7 @@ describe("Antigravity discovery", () => {
     const files = fakeFiles({
       "/home/fake/.gemini/antigravity-cli/antigravity-oauth-token": JSON.stringify(tokenFile),
     })
+
     const discovery = await run(discoverAntigravity(), { files })
     expect(discovery.source).toEqual({ _tag: "antigravity", geminiDir: "/home/fake/.gemini" })
     expect(discovery.sub).toBe(sub)
@@ -78,6 +81,7 @@ describe("Antigravity CLI execution", () => {
       id_token: jwt(sub),
     }),
   })
+
   test("spawns agy /usage and maps windows with inverted usedRatio", async () => {
     const proc = fakeSecurity(JSON.stringify(usage))
     const snapshot = await run(readAntigravity(), { proc, files })
@@ -134,6 +138,7 @@ describe("Antigravity endpoint fallback", () => {
       },
     ],
   }
+
   test("falls back to retrieveUserQuota when CLI fails", async () => {
     const proc = fakeSecurity("authentication failed", 1)
     const http = fakeHttp([{ body: quotaResponse }])
@@ -169,9 +174,12 @@ describe("Antigravity endpoint fallback", () => {
         ...(header !== undefined && { headers: { "retry-after": header } }),
       },
     ])
+
     const res = await run(Effect.result(readAntigravity()), { proc, files, http })
     expect(res._tag).toBe("Failure")
+
     if (res._tag !== "Failure") return
+
     expect(res.failure.reason).toBe("rate-limited")
     expect(res.failure.retryAfter).toEqual(retryAfter)
   })

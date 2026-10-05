@@ -54,7 +54,7 @@ describe("config file schema", () => {
     const resolved = resolveConfig(full)
     expect(resolved.names.get("anthropic:org-123")).toBe("work")
     expect(resolved.names.get("openai:acct-456")).toBe("personal")
-    expect([...resolved.hidden].sort()).toEqual([
+    expect([...resolved.hidden].toSorted()).toEqual([
       "anthropic:org-123",
       "google-antigravity:sub-456",
       "muse:user@example.com",
@@ -77,10 +77,11 @@ describe("config file schema", () => {
         "opencode:/home/fake/.local/share/opencode": { name: "go" },
       },
     })
+
     expect(resolved.names.get("muse:user@example.com")).toBe("meta")
     expect(resolved.names.get("cursor:sub-123")).toBe("cursor-work")
     expect(resolved.names.get("opencode:/home/fake/.local/share/opencode")).toBe("go")
-    expect([...resolved.hidden].sort()).toEqual([
+    expect([...resolved.hidden].toSorted()).toEqual([
       "google-antigravity:sub-456",
       "muse:user@example.com",
     ])
@@ -125,7 +126,7 @@ describe("loadConfig", () => {
         yield* fs.writeFileString(path, JSON.stringify(full))
         const resolved = yield* loadConfig({ path })
         expect(resolved.names.get("anthropic:org-123")).toBe("work")
-        expect([...resolved.hidden].sort()).toEqual([
+        expect([...resolved.hidden].toSorted()).toEqual([
           "anthropic:org-123",
           "google-antigravity:sub-456",
           "muse:user@example.com",
@@ -150,12 +151,15 @@ describe("loadConfig", () => {
           JSON.stringify({ accounts: { "openai:acct-9": { hidden: "yes" } } }),
         )
         yield* fs.writeFileString(badId, JSON.stringify({ accounts: { nope: {} } }))
+
         for (const path of [badJson, badValue, badId]) {
           const result = yield* Effect.result(loadConfig({ path }))
           expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "ConfigError" } })
+
           if (result._tag === "Failure" && result.failure instanceof ConfigError) {
             expect(result.failure.path).toBe(path)
           }
+
           expect(JSON.stringify(result)).not.toContain("not json")
         }
       }),

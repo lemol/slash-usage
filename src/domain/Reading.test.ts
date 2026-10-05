@@ -9,7 +9,9 @@ describe("Reading", () => {
     plan: "max_5x",
     sources: [{ _tag: "claude-code" as const, configDir: "/home/me/.claude" }],
   }
+
   const codec = Schema.toCodecJson(Reading)
+
   const roundTrip = (reading: Reading) =>
     Schema.decodeUnknownSync(codec)(JSON.parse(JSON.stringify(Schema.encodeSync(codec)(reading))))
 
@@ -24,6 +26,7 @@ describe("Reading", () => {
       via: "endpoint",
       stale: false,
     }
+
     const decoded = roundTrip(snapshot)
     expect(decoded._tag).toBe("Snapshot")
     expect(Schema.encodeSync(codec)(decoded)).toEqual(Schema.encodeSync(codec)(snapshot))
@@ -36,6 +39,7 @@ describe("Reading", () => {
       reason: "unsupported-plan",
       detail: "the endpoint returned no windows",
     }
+
     expect(roundTrip(unknown)).toEqual(unknown)
   })
 

@@ -11,9 +11,12 @@ let rateLimitsCalls = 0
 
 rl.on("line", (line) => {
   const trimmed = line.trim()
+
   if (!trimmed) return
+
   try {
     const msg = JSON.parse(trimmed)
+
     if (msg.method === "initialize") {
       process.stdout.write(
         `${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { userAgent: "codex/0.1.0" } })}\n`,
@@ -26,6 +29,7 @@ rl.on("line", (line) => {
         `${JSON.stringify({ jsonrpc: "2.0", method: "account/updated", params: {} })}\n`,
       )
       rateLimitsCalls++
+
       if (process.env.CODEX_EMPTY_FIRST === "1" && rateLimitsCalls === 1) {
         process.stdout.write(
           `${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { rateLimits: {} } })}\n`,

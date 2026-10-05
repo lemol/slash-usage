@@ -32,6 +32,7 @@ describe("mergeAccounts", () => {
       { id: chatgpt, source: { _tag: "pi", agentDir: "/home/me/.pi/agent" } },
       { id: chatgpt, source: { _tag: "codex", home: "/home/me/.codex" }, plan: "pro" },
     ]
+
     expect(mergeAccounts(sightings)).toEqual([
       {
         id: chatgpt,
@@ -52,6 +53,7 @@ describe("mergeAccounts", () => {
       { id: claude, source: { _tag: "claude-code", configDir: "/c" } },
       { id: chatgpt, source: { _tag: "pi", agentDir: "/p" } },
     ])
+
     expect(merged.map((account) => account.id)).toEqual([other, claude, chatgpt])
   })
 
@@ -61,6 +63,7 @@ describe("mergeAccounts", () => {
       { id: chatgpt, source: { _tag: "codex", home: "/a" }, plan: "pro", name: "work" },
       { id: chatgpt, source: { _tag: "codex", home: "/b" }, plan: "plus", name: "home" },
     ])
+
     expect(account?.plan).toBe("pro")
     expect(account?.name).toBe("work")
   })
@@ -70,6 +73,7 @@ describe("mergeAccounts", () => {
       { id: chatgpt, source: { _tag: "codex", home: "/a" } },
       { id: chatgpt, source: { _tag: "codex", home: "/a" } },
     ])
+
     expect(account?.sources).toEqual([{ _tag: "codex", home: "/a" }])
   })
 })
@@ -93,14 +97,17 @@ describe("new providers and sources", () => {
       { _tag: "antigravity", geminiDir: "/home/me/.gemini" },
       { _tag: "opencode", dataDir: "/home/me/.local/share/opencode" },
     ] as const
+
     for (const source of sources) {
       const json = Schema.encodeSync(Source)(source)
       expect(Schema.decodeUnknownSync(Source)(JSON.parse(JSON.stringify(json)))).toEqual(source)
     }
+
     const account = {
       id: makeAccountId("cursor", "sub-1"),
       sources: [{ _tag: "cursor", userDir: "/home/me/.cursor" }],
     } as const
+
     const json = Schema.encodeSync(Account)(account)
     expect(Schema.decodeUnknownSync(Account)(JSON.parse(JSON.stringify(json)))).toEqual(account)
   })
@@ -132,6 +139,7 @@ describe("new providers and sources", () => {
         plan: "pro",
       },
     ]
+
     expect(mergeAccounts(sightings)).toEqual([
       {
         id: chatgpt,
@@ -150,6 +158,7 @@ describe("new providers and sources", () => {
       { id, source: { _tag: "cursor", userDir: "/u" } },
       { id, source: { _tag: "cursor", userDir: "/u" } },
     ])
+
     expect(account?.sources).toEqual([{ _tag: "cursor", userDir: "/u" }])
   })
 })

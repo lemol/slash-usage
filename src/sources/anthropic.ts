@@ -26,9 +26,11 @@ const UsageWindow = Schema.Struct({
   utilization: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
   resets_at: Schema.optionalKey(Schema.NullOr(Schema.DateTimeUtcFromString)),
 })
+
 const seconds = Schema.decodeUnknownOption(
   Schema.NumberFromString.pipe(Schema.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0))),
 )
+
 const instant = Schema.decodeUnknownOption(Schema.DateTimeUtcFromString)
 const httpDate = Schema.decodeUnknownOption(
   Schema.String.check(
@@ -42,6 +44,7 @@ const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1({
   leafHook: (issue) => issue._tag,
   checkHook: () => "InvalidValue",
 })
+
 const safeFields = new Set([
   "organization",
   "uuid",
@@ -74,6 +77,7 @@ const validateCredential = Effect.fnUntraced(function* (credential: AnthropicCre
       detail: "Claude OAuth token has expired",
     })
   }
+
   if (!credential.scopes.includes("user:profile")) {
     return yield* new ReadError({
       reason: "unsupported-plan",
@@ -110,6 +114,7 @@ export class Anthropic extends Context.Service<
             HttpClientRequest.acceptJson,
             HttpClientRequest.setHeader("anthropic-beta", "oauth-2025-04-20"),
           )
+
           const response = yield* client
             .execute(request)
             .pipe(
@@ -118,6 +123,7 @@ export class Anthropic extends Context.Service<
                   new ReadError({ reason: "unreachable", detail: `Claude ${path} request failed` }),
               ),
             )
+
           if (response.status === 429) {
             const raw = response.headers["retry-after"]?.trim()
             const now = yield* DateTime.now
@@ -133,30 +139,35 @@ export class Anthropic extends Context.Service<
                         ),
                       ),
                   })
+
             return yield* new ReadError({
               reason: "rate-limited",
               detail: `Claude ${path} returned HTTP 429`,
               ...(Option.isSome(delay) && { retryAfter: delay.value }),
             })
           }
+
           if (response.status === 401) {
             return yield* new ReadError({
               reason: "auth-expired",
               detail: `Claude ${path} rejected the OAuth token`,
             })
           }
+
           if (response.status === 403) {
             return yield* new ReadError({
               reason: "unsupported-plan",
               detail: `Claude ${path} access is forbidden`,
             })
           }
+
           if (response.status < 200 || response.status >= 300) {
             return yield* new ReadError({
               reason: "unreachable",
               detail: `Claude ${path} returned HTTP ${response.status}`,
             })
           }
+
           return yield* response.json.pipe(
             Effect.mapError(
               () =>
@@ -181,13 +192,16 @@ export class Anthropic extends Context.Service<
       ) {
         yield* validateCredential(credential)
         let id = identities.get(credential)
+
         if (id === undefined) {
           const profile = yield* Schema.decodeUnknownEffect(Profile)(
             yield* get("profile", credential),
           ).pipe(Effect.mapError((error) => shapeError("Claude profile", error)))
+
           id = makeAccountId("anthropic", profile.organization.uuid)
           identities.set(credential, id)
         }
+
         const subscription = credential.subscriptionType
         const tier = credential.rateLimitTier
         const isMaxTier = tier === "default_claude_max_5x" || tier === "default_claude_max_20x"
@@ -196,6 +210,7 @@ export class Anthropic extends Context.Service<
           (subscription === "max" || subscription == null) && isMaxTier
             ? tier.slice("default_claude_".length)
             : (subscription ?? tier ?? undefined)
+
         return { id, sources: [source], ...(plan !== undefined && { plan }) }
       })
 
@@ -203,14 +218,20 @@ export class Anthropic extends Context.Service<
         const body = yield* Schema.decodeUnknownEffect(Usage)(yield* get("usage", credential)).pipe(
           Effect.mapError((error) => shapeError("Claude usage", error)),
         )
+
         const windows: Window[] = []
+
         for (const [key, value] of Object.entries(body)) {
           if (key !== "five_hour" && key !== "seven_day" && !key.startsWith("seven_day_")) continue
+
           if (key === "seven_day_breakdown" || key.endsWith("_breakdown")) continue
+
           if (value === null) continue
+
           const window = yield* Schema.decodeUnknownEffect(UsageWindow)(value).pipe(
             Effect.mapError((error) => shapeError("Claude usage window", error)),
           )
+
           windows.push({
             span: key === "five_hour" ? "5h" : "week",
             ...(key.startsWith("seven_day_") && { scope: key.slice("seven_day_".length) }),
@@ -218,11 +239,14 @@ export class Anthropic extends Context.Service<
             ...(window.resets_at != null && { resetsAt: window.resets_at }),
           })
         }
-        if (windows.length === 0)
+
+        if (windows.length === 0) {
           return yield* new ReadError({
             reason: "unsupported-plan",
             detail: "Claude usage reported no quota windows",
           })
+        }
+
         return {
           _tag: "Snapshot",
           account,
@@ -232,6 +256,7 @@ export class Anthropic extends Context.Service<
           stale: false,
         } satisfies Snapshot
       })
+
       return Anthropic.of({ resolve, read })
     }),
   )

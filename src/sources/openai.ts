@@ -47,6 +47,7 @@ const UsageResponse = Schema.Struct({
 const seconds = Schema.decodeUnknownOption(
   Schema.NumberFromString.pipe(Schema.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0))),
 )
+
 const instant = Schema.decodeUnknownOption(Schema.DateTimeUtcFromString)
 const httpDate = Schema.decodeUnknownOption(
   Schema.String.check(
@@ -60,6 +61,7 @@ const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1({
   leafHook: (issue) => issue._tag,
   checkHook: () => "InvalidValue",
 })
+
 const safeFields = new Set([
   "account_id",
   "plan_type",
@@ -161,24 +163,28 @@ export class OpenAI extends Context.Service<
                         ),
                       ),
                   })
+
             return yield* new ReadError({
               reason: "rate-limited",
               detail: "ChatGPT usage returned HTTP 429",
               ...(Option.isSome(delay) && { retryAfter: delay.value }),
             })
           }
+
           if (response.status === 401) {
             return yield* new ReadError({
               reason: "auth-expired",
               detail: "ChatGPT usage rejected the token",
             })
           }
+
           if (response.status === 403) {
             return yield* new ReadError({
               reason: "unsupported-plan",
               detail: "ChatGPT usage access is forbidden",
             })
           }
+
           if (response.status < 200 || response.status >= 300) {
             return yield* new ReadError({
               reason: "unreachable",
@@ -201,6 +207,7 @@ export class OpenAI extends Context.Service<
           )
 
           const windows: Window[] = []
+
           const addWindow = (w: typeof WindowSchema.Type, scope?: string) => {
             const span = classifySpan(Duration.seconds(w.limit_window_seconds))
             const ratio = usedRatio(w.used_percent, "percent")
@@ -217,6 +224,7 @@ export class OpenAI extends Context.Service<
             if (body.rate_limit.primary_window) {
               addWindow(body.rate_limit.primary_window)
             }
+
             if (body.rate_limit.secondary_window) {
               addWindow(body.rate_limit.secondary_window)
             }
@@ -225,9 +233,11 @@ export class OpenAI extends Context.Service<
           if (body.additional_rate_limits) {
             for (const item of body.additional_rate_limits) {
               const scope = item.metered_feature ?? item.limit_name ?? undefined
+
               if (item.rate_limit?.primary_window) {
                 addWindow(item.rate_limit.primary_window, scope ?? undefined)
               }
+
               if (item.rate_limit?.secondary_window) {
                 addWindow(item.rate_limit.secondary_window, scope ?? undefined)
               }
@@ -242,6 +252,7 @@ export class OpenAI extends Context.Service<
           }
 
           const plan = body.plan_type ?? account.plan
+
           return {
             _tag: "Snapshot",
             account: {

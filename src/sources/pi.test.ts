@@ -6,12 +6,12 @@ import { Anthropic } from "./anthropic.ts"
 import { discoverCodex } from "./codex.ts"
 import { OpenAI } from "./openai.ts"
 import { discoverPi, readPi, readPiAnthropic, readPiOpenAI } from "./pi.ts"
+import { type FakeResponse, fakeFiles, fakeHttp } from "./testing.ts"
 import max from "./testing/claude-max.json"
 import profile from "./testing/claude-profile.json"
 import stored from "./testing/codex-credentials.json"
 import openaiUsage from "./testing/openai-usage.json"
 import piStored from "./testing/pi-auth.json"
-import { type FakeResponse, fakeFiles, fakeHttp } from "./testing.ts"
 
 const piRaw = JSON.stringify(piStored)
 const codexRaw = JSON.stringify(stored)
@@ -32,8 +32,10 @@ const run = <A, E>(
       "/home/fake/.pi/agent/auth.json": piRaw,
       "/home/fake/.codex/auth.json": codexRaw,
     })
+
   const result = Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse(start))
+
     return yield* body
   }).pipe(
     Effect.provide(Anthropic.layer.pipe(Layer.provide(http.layer))),
@@ -46,6 +48,7 @@ const run = <A, E>(
     Effect.provide(TestClock.layer()),
     Effect.runPromise,
   )
+
   return { result, requests: http.requests, files }
 }
 
@@ -57,6 +60,7 @@ describe("pi discovery", () => {
     expect(discovery.unsupported).toEqual(["github-copilot", "google-gemini"])
 
     expect(discovery.anthropic).toBeDefined()
+
     if (discovery.anthropic !== undefined) {
       expect(Redacted.value(discovery.anthropic.accessToken)).toBe("REDACTED-access-token")
       expect(discovery.anthropic.expiresAt).toBe(1893456000000)
@@ -65,6 +69,7 @@ describe("pi discovery", () => {
     }
 
     expect(discovery.openai).toBeDefined()
+
     if (discovery.openai !== undefined) {
       expect(discovery.openai.accountId).toBe("account-placeholder")
       expect(Redacted.value(discovery.openai.accessToken)).toBe("REDACTED-access-token")
@@ -83,6 +88,7 @@ describe("pi discovery", () => {
         files,
         env: { PI_CODING_AGENT_DIR: "/env/agent" },
       })
+
       const discovery = await result
       expect(discovery.source.agentDir).toBe(agentDir)
       expect(files.reads).toEqual([`${agentDir}/auth.json`])
@@ -105,8 +111,10 @@ describe("pi discovery", () => {
       const { result } = run(Effect.result(discoverPi()), {
         files: fakeFiles({ "/home/fake/.pi/agent/auth.json": text }),
       })
+
       const outcome = await result
       expect(outcome._tag).toBe("Failure")
+
       if (outcome._tag === "Failure") {
         expect(outcome.failure.reason).toBe("shape-changed")
         expect(JSON.stringify(outcome)).not.toContain("REDACTED-bad-token")
@@ -123,8 +131,10 @@ describe("pi discovery", () => {
         }),
       }),
     })
+
     const outcome = await result
     expect(outcome._tag).toBe("Failure")
+
     if (outcome._tag === "Failure") {
       expect(outcome.failure.reason).toBe("shape-changed")
       expect(JSON.stringify(outcome)).not.toContain("REDACTED-access-token")
@@ -141,6 +151,7 @@ describe("pi discovery", () => {
         }),
       }),
     })
+
     const discovery = await result
     expect(discovery.anthropic).toBeUndefined()
     expect(discovery.openai).toBeUndefined()
@@ -158,6 +169,7 @@ describe("pi discovery", () => {
         }),
       }),
     })
+
     const discovery = await result
     expect(discovery.anthropic).toBeUndefined()
     expect(discovery.openai).toBeUndefined()
@@ -178,10 +190,12 @@ describe("pi endpoint reads", () => {
     const { result, requests } = run(
       Effect.gen(function* () {
         const discovery = yield* discoverPi()
+
         return yield* readPiOpenAI(discovery)
       }),
       { responses: [{ body: openaiUsage }] },
     )
+
     const snapshot = await result
     expect(snapshot.via).toBe("endpoint")
     expect(snapshot.account).toEqual({
@@ -212,10 +226,12 @@ describe("pi endpoint reads", () => {
     const { result, requests } = run(
       Effect.gen(function* () {
         const discovery = yield* discoverPi()
+
         return yield* readPiAnthropic(discovery)
       }),
       { responses: [{ body: profile }, { body: max }] },
     )
+
     const snapshot = await result
     expect(snapshot.via).toBe("endpoint")
     expect(snapshot.account).toEqual({
@@ -239,11 +255,13 @@ describe("pi endpoint reads", () => {
     const { result } = run(readPi(), {
       responses: [{ body: profile }, { body: max }, { body: openaiUsage }],
     })
+
     const snapshots = await result
     expect(snapshots.map((snapshot) => [snapshot.account.id, snapshot.via])).toEqual([
       ["anthropic:organization-placeholder", "endpoint"],
       ["openai:account-placeholder", "endpoint"],
     ])
+
     for (const snapshot of snapshots) {
       expect(snapshot.account.sources).toEqual([{ _tag: "pi", agentDir: "/home/fake/.pi/agent" }])
     }
@@ -254,13 +272,16 @@ describe("pi endpoint reads", () => {
       ...piStored,
       anthropic: { ...piStored.anthropic, expires: Date.parse(start) },
     })
+
     const { result, requests } = run(
       Effect.gen(function* () {
         const discovery = yield* discoverPi()
+
         return yield* Effect.result(readPiAnthropic(discovery))
       }),
       { files: fakeFiles({ "/home/fake/.pi/agent/auth.json": expired }) },
     )
+
     expect(await result).toMatchObject({ _tag: "Failure", failure: { reason: "auth-expired" } })
     expect(requests).toEqual([])
   })
@@ -272,6 +293,7 @@ describe("pi endpoint reads", () => {
       }),
       responses: [],
     })
+
     expect(await result).toMatchObject({ _tag: "Failure", failure: { reason: "no-credential" } })
   })
 })
@@ -283,14 +305,18 @@ describe("pi and codex on one ChatGPT account", () => {
         const provider = yield* OpenAI
         const pi = yield* discoverPi()
         const codex = yield* discoverCodex()
+
         if (pi.openai === undefined) throw new Error("pi fixture must hold an openai-codex login")
+
         const fromPi = yield* provider.resolve(pi.openai, pi.source)
         const fromCodex = yield* provider.resolve(codex.credential, codex.source)
         const piSource = fromPi.sources[0]
         const codexSource = fromCodex.sources[0]
+
         if (piSource === undefined || codexSource === undefined) {
           throw new Error("resolve must yield one source per login")
         }
+
         return mergeAccounts([
           {
             id: fromPi.id,
@@ -305,6 +331,7 @@ describe("pi and codex on one ChatGPT account", () => {
         ])
       }),
     )
+
     expect(await result).toEqual([
       {
         id: "openai:account-placeholder",

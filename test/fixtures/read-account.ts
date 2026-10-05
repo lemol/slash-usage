@@ -22,6 +22,7 @@ const fetch = Effect.gen(function* () {
     via: "endpoint",
     stale: false,
   }
+
   return snapshot
 })
 

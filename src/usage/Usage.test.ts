@@ -16,6 +16,13 @@ import {
 import { Anthropic } from "../sources/anthropic.ts"
 import { Muse } from "../sources/muse.ts"
 import { OpenAI } from "../sources/openai.ts"
+import {
+  fakeAppServer,
+  fakeCursorKeychain,
+  fakeHttp,
+  fakeKeychain,
+  fakeMuseKeychain,
+} from "../sources/testing.ts"
 import stored from "../sources/testing/claude-credentials.json"
 import enterprise from "../sources/testing/claude-enterprise.json"
 import max from "../sources/testing/claude-max.json"
@@ -25,16 +32,9 @@ import codexCredentials from "../sources/testing/codex-credentials.json"
 import museKey from "../sources/testing/muse-key.json"
 import openaiUsage from "../sources/testing/openai-usage.json"
 import piAuth from "../sources/testing/pi-auth.json"
-import {
-  fakeAppServer,
-  fakeCursorKeychain,
-  fakeHttp,
-  fakeKeychain,
-  fakeMuseKeychain,
-} from "../sources/testing.ts"
 import { fromClaudeStatusline } from "./passive.ts"
-import statusline from "./testing/claude-statusline.json"
 import { testLayer, type UsageFakes } from "./testing.ts"
+import statusline from "./testing/claude-statusline.json"
 import { applyConfig, fallbackAccountId, Usage } from "./Usage.ts"
 
 const start = "2026-10-03T04:00:00Z"
@@ -63,21 +63,27 @@ const snapshotAt = (account: Account, observedAt: DateTime.Utc, usedRatio: numbe
 /** Reads that count calls and observe the account at the current time. */
 const counter = (usedRatio = 0.5, account: Account = claudeAccount) => {
   const calls = { count: 0 }
+
   const read = () =>
     Effect.gen(function* () {
       calls.count++
+
       return snapshotAt(account, yield* DateTime.now, usedRatio)
     })
+
   return { calls, read }
 }
 
 const failing = (error: ReadError) => {
   const calls = { count: 0 }
+
   const read = () =>
     Effect.suspend(() => {
       calls.count++
+
       return Effect.fail(error)
     })
+
   return { calls, read }
 }
 
@@ -94,7 +100,9 @@ const run = <A, E>(
       directory,
       lock: { timeout: "100 millis", retryEvery: "5 millis" },
     }).pipe(Layer.provide(fakeProcesses(100)))
+
     yield* TestClock.setTime(Date.parse(start))
+
     return yield* body.pipe(Effect.provide(testLayer(fakes)), Effect.provide(cache))
   }).pipe(
     Effect.provide(TestClock.layer()),
@@ -138,10 +146,12 @@ describe("read path", () => {
         accounts: [claudeAccount],
         read: (() => {
           let calls = 0
+
           return () =>
             Effect.gen(function* () {
               calls++
               expect(calls).toBe(1)
+
               return snapshotAt(claudeAccount, yield* DateTime.now, 0.5)
             })
         })(),
@@ -164,8 +174,10 @@ describe("read path", () => {
         accounts: [claudeAccount],
         read: (() => {
           let calls = 0
+
           return () => {
             calls++
+
             return calls === 1
               ? Effect.succeed(snapshotAt(claudeAccount, DateTime.makeUnsafe(start), 0.3))
               : Effect.fail(new ReadError({ reason: "unreachable", detail: "ECONNREFUSED" }))
@@ -203,8 +215,10 @@ describe("read path", () => {
         accounts: [claudeAccount],
         read: (() => {
           let calls = 0
+
           return () => {
             calls++
+
             return Effect.succeed(
               snapshotAt(claudeAccount, DateTime.makeUnsafe(start), calls === 1 ? 0.1 : 0.2),
             )
@@ -229,8 +243,10 @@ describe("read path", () => {
         accounts: [claudeAccount],
         read: (() => {
           let calls = 0
+
           return () => {
             calls++
+
             return Effect.succeed(
               snapshotAt(
                 claudeAccount,
@@ -247,6 +263,7 @@ describe("read path", () => {
 describe("observe", () => {
   test("keeps a newer passive snapshot, ignores an older one", () => {
     const { calls, read } = counter(0.1)
+
     return run(
       Effect.gen(function* () {
         yield* snapshot(claudeAccount)
@@ -317,12 +334,14 @@ describe("config", () => {
       id: makeAccountId("openai", "acct-1"),
       sources: [{ _tag: "codex", home: "/home/fake/.codex" }],
     }
+
     const config = resolveConfig({
       accounts: {
         "anthropic:org-1": { name: "work", hidden: true },
         "openai:acct-1": { name: "personal" },
       },
     })
+
     expect(applyConfig([claudeAccount, other], config)).toEqual([{ ...other, name: "personal" }])
   })
 
@@ -359,16 +378,20 @@ describe("live wiring", () => {
       const fs = yield* FileSystem.FileSystem
       const home = yield* fs.makeTempDirectoryScoped()
       const cache = yield* fs.makeTempDirectoryScoped()
+
       for (const [rel, raw] of Object.entries(options.files?.(home) ?? {})) {
         const full = `${home}/${rel}`
         yield* fs.makeDirectory(full.slice(0, full.lastIndexOf("/")), { recursive: true })
         yield* fs.writeFileString(full, raw)
       }
+
       let configPath: string | undefined
+
       if (options.config !== undefined) {
         configPath = `${home}/slash-usage.json`
         yield* fs.writeFileString(configPath, JSON.stringify(options.config(home)))
       }
+
       const provider = ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))
       const usage = Usage.layer(configPath === undefined ? undefined : { configPath }).pipe(
         Layer.provide(Cache.layer({ directory: cache })),
@@ -384,6 +407,7 @@ describe("live wiring", () => {
         Layer.provide(provider),
         Layer.provide(BunServices.layer),
       )
+
       return { home, usage, provider }
     })
 
@@ -409,10 +433,13 @@ describe("live wiring", () => {
             },
           }),
         })
+
         const diagnoses = yield* sourcesLive().pipe(Effect.provide(usage), Effect.provide(provider))
+
         for (const tag of ["muse", "cursor", "antigravity", "opencode"] as const) {
           expect(diagnoses.some((d) => d.source._tag === tag)).toBe(true)
         }
+
         expect(diagnoses.map((d) => d.source)).toContainEqual({
           _tag: "muse",
           configDir: `${home}/muse-extra`,
@@ -440,8 +467,10 @@ describe("live wiring", () => {
         },
       }),
     })
+
     const museKeychain = JSON.stringify({ access_token: "keychain-access-token" })
     const museId = makeAccountId("muse", "user@example.com")
+
     const museReadings = (options?: { readonly allowKeychain?: boolean }) =>
       Effect.flatMap(Usage, (service) => service.all({ refresh: true, ...options })).pipe(
         Effect.map((readings) =>
@@ -459,6 +488,7 @@ describe("live wiring", () => {
           muse: muse.layer,
           museKeychain,
         })
+
         const readings = yield* museReadings().pipe(Effect.provide(usage), Effect.provide(provider))
         expect(readings).toEqual([
           {
@@ -475,6 +505,7 @@ describe("live wiring", () => {
             candidate.source._tag === "muse" &&
             candidate.source.configDir === `${home}/.config/muse`,
         )
+
         expect(diagnosis?.accounts.map((account) => account.id)).toEqual([museId])
         expect(diagnosis?.failures.map((failure) => failure.reason)).toEqual(["needs-approval"])
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
@@ -489,10 +520,12 @@ describe("live wiring", () => {
           muse: muse.layer,
           museKeychain,
         })
+
         const readings = yield* museReadings({ allowKeychain: true }).pipe(
           Effect.provide(usage),
           Effect.provide(provider),
         )
+
         expect(readings).toMatchObject([{ _tag: "Snapshot", account: { id: museId } }])
         expect(muse.requests.length).toBeGreaterThan(0)
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
@@ -508,6 +541,7 @@ describe("live wiring", () => {
           museKeychain,
           config: () => ({ allowKeychain: true }),
         })
+
         const readings = yield* museReadings().pipe(Effect.provide(usage), Effect.provide(provider))
         expect(readings).toMatchObject([{ _tag: "Snapshot", account: { id: museId } }])
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
@@ -524,6 +558,7 @@ describe("live wiring", () => {
           openai: fakeHttp([]).layer,
           museKeychain,
         })
+
         const readings = yield* museReadings().pipe(Effect.provide(usage), Effect.provide(provider))
         expect(readings).toMatchObject([
           {
@@ -547,14 +582,17 @@ describe("live wiring", () => {
           anthropic: anthropic.layer,
           openai: openai.layer,
         })
+
         const account: Account = {
           id: makeAccountId("anthropic", "org-1"),
           sources: [{ _tag: "pi", agentDir: `${home}/pi-openai` }],
         }
+
         const reading = yield* snapshotLive(account).pipe(
           Effect.provide(usage),
           Effect.provide(provider),
         )
+
         expect(reading).toEqual({
           _tag: "Unknown",
           account,
@@ -576,14 +614,17 @@ describe("live wiring", () => {
           anthropic: anthropic.layer,
           openai: openai.layer,
         })
+
         const account: Account = {
           id: makeAccountId("openai", "acct-9"),
           sources: [{ _tag: "pi", agentDir: `${home}/pi-anthropic` }],
         }
+
         const reading = yield* snapshotLive(account).pipe(
           Effect.provide(usage),
           Effect.provide(provider),
         )
+
         expect(reading).toEqual({
           _tag: "Unknown",
           account,
@@ -603,14 +644,17 @@ describe("live wiring", () => {
           anthropic: anthropic.layer,
           openai: openai.layer,
         })
+
         const account: Account = {
           id: makeAccountId("anthropic", "org-1"),
           sources: [{ _tag: "pi", agentDir: `${home}/pi-both` }],
         }
+
         const reading = yield* snapshotLive(account).pipe(
           Effect.provide(usage),
           Effect.provide(provider),
         )
+
         expect(reading).toEqual({
           _tag: "Unknown",
           account,
@@ -639,6 +683,7 @@ describe("live wiring", () => {
             sources: { "claude-code": [{ configDir: `${dir}/extra-claude` }] },
           }),
         })
+
         const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
         // The expired default login stays visible as Unknown; the valid extra
         // account still reads.
@@ -654,7 +699,9 @@ describe("live wiring", () => {
           detail: "Claude OAuth token has expired",
         })
         expect(reading).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
+
         if (reading?._tag !== "Snapshot") return
+
         expect(reading.account.id).toBe("anthropic:org-extra")
         expect(reading.account.sources).toEqual([
           { _tag: "claude-code", configDir: `${home}/extra-claude` },
@@ -693,6 +740,7 @@ describe("live wiring", () => {
             ),
           ),
         )
+
         const { home, usage, provider } = yield* live({
           files: () => ({
             "extra-claude/.credentials.json": JSON.stringify({
@@ -706,12 +754,15 @@ describe("live wiring", () => {
             sources: { "claude-code": [{ configDir: `${dir}/extra-claude` }] },
           }),
         })
+
         const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
         expect(readings).toHaveLength(2)
         const [first, second] = readings
         expect(first).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
         expect(second).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
+
         if (first?._tag !== "Snapshot" || second?._tag !== "Snapshot") return
+
         expect(first.account).toEqual({
           id: "anthropic:org-default",
           plan: "max_5x",
@@ -756,15 +807,19 @@ describe("live wiring", () => {
         Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
         Layer.provide(BunServices.layer),
       )
+
       const readings = yield* Usage.pipe(
         Effect.flatMap((service) => service.all({ refresh: true })),
         Effect.provide(usage),
         Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
       )
+
       expect(readings).toHaveLength(1)
       const [reading] = readings
       expect(reading?._tag).toBe("Snapshot")
+
       if (reading?._tag !== "Snapshot") return
+
       expect(reading.account.id).toBe("openai:account-placeholder")
       expect(reading.account.sources).toEqual([
         { _tag: "codex", home: `${home}/.codex` },
@@ -797,18 +852,22 @@ describe("live wiring", () => {
         Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
         Layer.provide(BunServices.layer),
       )
+
       const readings = yield* Usage.pipe(
         Effect.flatMap((service) => service.all({ refresh: true })),
         Effect.provide(usage),
         Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
       )
+
       expect(http.requests).toHaveLength(2)
       // Discovery reads the Keychain once, and the fetch re-discovers the credential.
       expect(keychain.calls.count).toBe(2)
       expect(readings).toHaveLength(1)
       const [reading] = readings
       expect(reading).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
+
       if (reading?._tag !== "Snapshot") return
+
       expect(reading.account).toEqual({
         id: "anthropic:organization-placeholder",
         plan: "max_5x",
@@ -827,6 +886,7 @@ describe("live wiring", () => {
           anthropic: fakeHttp([]).layer,
           openai: fakeHttp([]).layer,
         })
+
         const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
         expect(readings).toHaveLength(1)
         expect(readings[0]).toEqual({
@@ -849,6 +909,7 @@ describe("live wiring", () => {
           anthropic: fakeHttp([]).layer,
           openai: fakeHttp([]).layer,
         })
+
         const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
         expect(readings).toHaveLength(1)
         expect(readings[0]).toMatchObject({
@@ -867,18 +928,22 @@ describe("live wiring", () => {
           anthropic: fakeHttp([]).layer,
           openai: fakeHttp([]).layer,
         })
+
         const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
         expect(readings).toEqual([])
         const diagnoses = yield* Effect.flatMap(Usage, (service) => service.sources()).pipe(
           Effect.provide(usage),
           Effect.provide(provider),
         )
+
         expect(diagnoses).toHaveLength(7)
+
         for (const diagnosis of diagnoses) {
           expect(diagnosis.accounts).toEqual([])
           expect(diagnosis.failures).toHaveLength(1)
           expect(diagnosis.failures[0]?.reason).toBe("no-credential")
         }
+
         expect(diagnoses.map((diagnosis) => diagnosis.source._tag)).toEqual([
           "claude-code",
           "codex",

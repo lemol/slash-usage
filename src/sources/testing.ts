@@ -26,6 +26,7 @@ export const fakeHttp = (responses: ReadonlyArray<FakeResponse>) => {
     Effect.suspend(() => {
       requests.push(request)
       const reply = responses[requests.length - 1]
+
       if (reply === undefined || reply.transportFailure) {
         return Effect.fail(
           new HttpClientError.HttpClientError({
@@ -36,6 +37,7 @@ export const fakeHttp = (responses: ReadonlyArray<FakeResponse>) => {
           }),
         )
       }
+
       return Effect.succeed(
         HttpClientResponse.fromWeb(
           request,
@@ -47,6 +49,7 @@ export const fakeHttp = (responses: ReadonlyArray<FakeResponse>) => {
       )
     }),
   )
+
   return { requests, layer: Layer.succeed(HttpClient.HttpClient, client) }
 }
 
@@ -54,10 +57,12 @@ export const fakeKeychain = (raw?: string, failure = false) => {
   const calls = { count: 0 }
   const read = Effect.suspend(() => {
     calls.count++
+
     return failure
       ? Effect.fail(new ReadError({ reason: "unreachable", detail: "Keychain unavailable" }))
       : Effect.succeed(Option.fromUndefinedOr(raw))
   })
+
   return { calls, layer: Layer.succeed(Keychain, Keychain.of({ read })) }
 }
 
@@ -66,10 +71,12 @@ export const fakeCursorKeychain = (raw?: string, failure = false) => {
   const calls = { count: 0 }
   const read = Effect.suspend(() => {
     calls.count++
+
     return failure
       ? Effect.fail(new ReadError({ reason: "unreachable", detail: "Keychain unavailable" }))
       : Effect.succeed(Option.fromUndefinedOr(raw))
   })
+
   return { calls, layer: Layer.succeed(CursorKeychain, CursorKeychain.of({ read })) }
 }
 
@@ -78,14 +85,18 @@ export const fakeMuseKeychain = (raw?: string, failure = false) => {
   const calls = { count: 0, exists: 0 }
   const exists = Effect.sync(() => {
     calls.exists++
+
     return raw !== undefined
   })
+
   const read = Effect.suspend(() => {
     calls.count++
+
     return failure
       ? Effect.fail(new ReadError({ reason: "unreachable", detail: "Keychain unavailable" }))
       : Effect.succeed(Option.fromUndefinedOr(raw))
   })
+
   return { calls, layer: Layer.succeed(MuseKeychain, MuseKeychain.of({ exists, read })) }
 }
 
@@ -97,7 +108,8 @@ export const fakeFiles = (files: Record<string, string>, unreadable = false) => 
       Effect.suspend(() => {
         reads.push(path)
         const raw = files[path]
-        if (unreadable || raw === undefined)
+
+        if (unreadable || raw === undefined) {
           return Effect.fail(
             PlatformError.systemError({
               _tag: unreadable ? "PermissionDenied" : "NotFound",
@@ -105,6 +117,8 @@ export const fakeFiles = (files: Record<string, string>, unreadable = false) => 
               method: "readFileString",
             }),
           )
+        }
+
         return Effect.succeed(raw)
       }),
     readDirectory: (dir, options) =>
@@ -118,21 +132,26 @@ export const fakeFiles = (files: Record<string, string>, unreadable = false) => 
             }),
           )
         }
+
         const prefix = dir.endsWith("/") ? dir : `${dir}/`
         const matching: string[] = []
+
         for (const filePath of Object.keys(files)) {
           if (filePath.startsWith(prefix)) {
             const rel = filePath.slice(prefix.length)
+
             if (options?.recursive) {
               matching.push(rel)
             } else {
               const firstSegment = rel.split("/")[0]
+
               if (firstSegment !== undefined && !matching.includes(firstSegment)) {
                 matching.push(firstSegment)
               }
             }
           }
         }
+
         if (matching.length === 0 && !Object.keys(files).some((p) => p.startsWith(prefix))) {
           return Effect.fail(
             PlatformError.systemError({
@@ -142,9 +161,11 @@ export const fakeFiles = (files: Record<string, string>, unreadable = false) => 
             }),
           )
         }
+
         return Effect.succeed(matching)
       }),
   })
+
   return { reads, layer }
 }
 
@@ -168,14 +189,17 @@ export const fakeSecurity = (output: string, exit = 0, hang = false) => {
     getOutputFd: () => Stream.empty,
     unref: Effect.succeed(Effect.void),
   })
+
   const spawn = Effect.fnUntraced(function* (command: ChildProcess.Command) {
     commands.push(command)
+
     return yield* Effect.acquireRelease(Effect.succeed(handle), () =>
       Effect.sync(() => {
         released.count++
       }),
     )
   })
+
   return {
     commands,
     released,
@@ -200,6 +224,7 @@ export const fakeAppServer = (options: FakeAppServerOptions = {}) => {
     // This fake speaks only the codex app-server protocol: any other binary
     // fails fast instead of hanging on a stdout that never answers.
     const binary = command._tag === "StandardCommand" ? command.command.split("/").pop() : undefined
+
     if (options.spawnFailure || binary !== "codex") {
       return yield* Effect.fail(
         PlatformError.systemError({
@@ -214,25 +239,29 @@ export const fakeAppServer = (options: FakeAppServerOptions = {}) => {
     let rateLimitsIndex = 0
     let lineBuffer = ""
 
-    // biome-ignore lint/suspicious/useIterableCallbackReturn: Effect Sink.forEach expects an effect-returning function
     const stdinSink = Sink.forEach((chunk: Uint8Array) =>
       Effect.gen(function* () {
         lineBuffer += new TextDecoder().decode(chunk)
         const lines = lineBuffer.split("\n")
         lineBuffer = lines.pop() ?? ""
+
         for (const line of lines) {
           if (!line.trim()) continue
+
           try {
             const msg = JSON.parse(line) as { id?: number; method?: string }
             requests.push(msg as Record<string, unknown>)
+
             if (msg.method === "initialize") {
               const reply = options.initializeError
                 ? { jsonrpc: "2.0", id: msg.id, error: options.initializeError }
                 : { jsonrpc: "2.0", id: msg.id, result: { userAgent: "codex/0.1.0" } }
+
               yield* Queue.offer(
                 stdoutQueue,
                 new TextEncoder().encode(`${JSON.stringify(reply)}\n`),
               )
+
               if (options.notifications) {
                 for (const notif of options.notifications) {
                   yield* Queue.offer(
@@ -250,6 +279,7 @@ export const fakeAppServer = (options: FakeAppServerOptions = {}) => {
                   : respObj && typeof respObj === "object" && "result" in respObj
                     ? { jsonrpc: "2.0", id: msg.id, result: respObj.result }
                     : { jsonrpc: "2.0", id: msg.id, result: resp ?? {} }
+
               yield* Queue.offer(
                 stdoutQueue,
                 new TextEncoder().encode(`${JSON.stringify(reply)}\n`),

@@ -3,13 +3,14 @@ import { DateTime, Duration, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import type { Account, ReadError } from "../domain/index.ts"
 import { Anthropic, AnthropicCredential } from "./anthropic.ts"
+import { type FakeResponse, fakeHttp } from "./testing.ts"
 import stored from "./testing/claude-credentials.json"
 import profile from "./testing/claude-profile.json"
-import { type FakeResponse, fakeHttp } from "./testing.ts"
 
 const credential = Schema.decodeUnknownSync(AnthropicCredential)(stored.claudeAiOauth)
 const source = { _tag: "claude-code", configDir: "/fake" } as const
 const account: Account = { id: "anthropic:organization-placeholder", sources: [source] }
+
 const run = <A, E>(
   body: Effect.Effect<A, E, Anthropic>,
   responses: ReadonlyArray<FakeResponse>,
@@ -17,16 +18,20 @@ const run = <A, E>(
   const http = fakeHttp(responses)
   const result = Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse("2026-10-03T04:00:00Z"))
+
     return yield* body
   }).pipe(
     Effect.provide(Anthropic.layer.pipe(Layer.provide(http.layer))),
     Effect.provide(TestClock.layer()),
     Effect.runPromise,
   )
+
   return { result, requests: http.requests }
 }
+
 const read = Effect.flatMap(Anthropic, (provider) => provider.read(account, credential))
 const resolve = Effect.flatMap(Anthropic, (provider) => provider.resolve(credential, source))
+
 const failure = async (
   response: FakeResponse,
   path: "usage" | "profile" = "usage",
@@ -34,7 +39,9 @@ const failure = async (
   const operation: Effect.Effect<unknown, ReadError, Anthropic> = path === "usage" ? read : resolve
   const result = await run(Effect.result(operation), [response]).result
   expect(result._tag).toBe("Failure")
+
   if (result._tag !== "Failure") throw new Error("Expected a failed read")
+
   return result.failure
 }
 
@@ -44,15 +51,18 @@ describe("Anthropic endpoints", () => {
       Effect.gen(function* () {
         const provider = yield* Anthropic
         const resolved = yield* provider.resolve(credential, source)
+
         return yield* provider.read(resolved, credential)
       }),
       [{ body: profile }, { body: { five_hour: { utilization: 50 } } }],
     )
+
     await result
     expect(requests.map((request) => [request.method, request.url])).toEqual([
       ["GET", "https://api.anthropic.com/api/oauth/profile"],
       ["GET", "https://api.anthropic.com/api/oauth/usage"],
     ])
+
     for (const request of requests) {
       expect(request.headers.authorization).toBe("Bearer REDACTED-access-token")
       expect(request.headers["anthropic-beta"]).toBe("oauth-2025-04-20")
@@ -65,6 +75,7 @@ describe("Anthropic endpoints", () => {
       ...stored.claudeAiOauth,
       accessToken: "REDACTED-other-token",
     })
+
     const { result, requests } = run(
       Effect.gen(function* () {
         const provider = yield* Anthropic
@@ -77,6 +88,7 @@ describe("Anthropic endpoints", () => {
       }),
       [{ body: profile }, { body: { organization: { uuid: "other-organization" } } }],
     )
+
     await result
     expect(requests).toHaveLength(2)
   })
@@ -86,6 +98,7 @@ describe("Anthropic endpoints", () => {
       ...stored.claudeAiOauth,
       expiresAt: Date.parse("2026-10-03T04:01:00Z"),
     })
+
     const { result, requests } = run(
       Effect.gen(function* () {
         const provider = yield* Anthropic
@@ -102,6 +115,7 @@ describe("Anthropic endpoints", () => {
       }),
       [{ body: profile }],
     )
+
     await result
     expect(requests).toHaveLength(1)
   })
@@ -125,13 +139,16 @@ describe("Anthropic endpoints", () => {
         ...(subscriptionType !== undefined && { subscriptionType }),
         ...(rateLimitTier !== undefined && { rateLimitTier }),
       })
+
       const resolved = await run(
         Effect.gen(function* () {
           const provider = yield* Anthropic
+
           return yield* provider.resolve(cred, source)
         }),
         [{ body: profile }],
       ).result
+
       expect(resolved.plan).toBe(plan)
     },
   )
@@ -150,6 +167,7 @@ describe("Anthropic endpoints", () => {
         expect(error.reason).toBe(reason)
         expect(JSON.stringify(error)).not.toContain("REDACTED-private-response")
       }
+
       expect((await failure({ transportFailure: true }, path)).reason).toBe("unreachable")
       expect((await failure({ text: "REDACTED-invalid-json" }, path)).reason).toBe("shape-changed")
     },
@@ -173,6 +191,7 @@ describe("Anthropic endpoints", () => {
       { body: { organization: { uuid: null }, email: "REDACTED@example.invalid" } },
       "profile",
     )
+
     expect(error.reason).toBe("shape-changed")
     expect(error.detail).toContain("organization.uuid")
     expect(JSON.stringify(error)).not.toContain("REDACTED@example.invalid")
@@ -207,6 +226,7 @@ describe("Anthropic endpoints", () => {
     const snapshot = await run(read, [
       { body: { seven_day_future: { utilization: 125, resets_at: "2026-10-09T04:00:00Z" } } },
     ]).result
+
     expect(snapshot.windows).toEqual([
       {
         span: "week",
@@ -231,6 +251,7 @@ describe("Anthropic endpoints", () => {
         },
       },
     ]).result
+
     expect(snapshot.windows).toEqual([
       { span: "5h", usedRatio: 0.36, resetsAt: DateTime.makeUnsafe("2026-10-03T08:30:00Z") },
       { span: "week", usedRatio: 0.89, resetsAt: DateTime.makeUnsafe("2026-10-04T12:00:00Z") },

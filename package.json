@@ -3,20 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "description": "Subscription quota windows per account for coding agents, as a library and the `slash-usage` CLI",
+  "bin": {
+    "slash-usage": "./src/cli/bin.ts"
+  },
   "type": "module",
   "exports": {
     "./domain": "./src/domain/index.ts",
     "./usage": "./src/usage/index.ts",
     "./cli": "./src/cli/index.ts"
   },
-  "bin": {
-    "slash-usage": "./src/cli/bin.ts"
-  },
   "scripts": {
     "check": "bun run lint && bun run typecheck && bun run test:unit",
     "check:all": "bun run lint && bun run typecheck && bun run test",
-    "lint": "biome check .",
-    "fix": "biome check --write .",
+    "lint": "oxfmt --check && oxlint",
+    "fix": "oxlint --fix && oxfmt",
     "typecheck": "tsc -p tsconfig.json",
     "test": "bun run test:unit && bun run test:slow",
     "test:unit": "bun test --path-ignore-patterns='**/*.slow.test.ts' --path-ignore-patterns='test/live/**'",
@@ -24,16 +24,18 @@
     "test:boundaries": "bun test test/boundaries.test.ts",
     "slash-usage": "bun ./src/cli/bin.ts"
   },
-  "peerDependencies": {
-    "effect": "4.0.0"
-  },
-  "devDependencies": {
-    "@biomejs/biome": "^2.5.13",
-    "@types/bun": "^1.4.2",
-    "effect": "4.0.0",
-    "typescript": "^7.0.2"
-  },
   "dependencies": {
     "@effect/platform-bun": "4.0.0"
+  },
+  "devDependencies": {
+    "@stylistic/eslint-plugin": "^5.10.0",
+    "@types/bun": "^1.4.2",
+    "effect": "4.0.0",
+    "oxfmt": "^0.71.0",
+    "oxlint": "^1.86.0",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "effect": "4.0.0"
   }
 }

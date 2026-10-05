@@ -23,6 +23,7 @@ export const testLayer = (fakes: UsageFakes): Layer.Layer<Usage, never, Cache> =
     Usage,
     Effect.gen(function* () {
       const cache = yield* Cache
+
       return makeUsage(
         {
           discoverAccounts: () => Effect.succeed(fakes.accounts),
@@ -44,6 +45,7 @@ export const testCacheLayer = (directory: string) =>
 /** One diagnosis per source location, mirroring the live `diagnoseAll` grouping. */ const diagnosesOf =
   (accounts: ReadonlyArray<Account>): SourceDiagnosis[] => {
     const bySource = new Map<string, { source: Source; accounts: Account[] }>()
+
     for (const account of accounts) {
       for (const source of account.sources) {
         const key = JSON.stringify(source)
@@ -52,6 +54,7 @@ export const testCacheLayer = (directory: string) =>
         bySource.set(key, entry)
       }
     }
+
     return [...bySource.values()].map(({ source, accounts }) => ({
       source,
       accounts,

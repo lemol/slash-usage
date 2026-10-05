@@ -13,13 +13,15 @@ import {
   readCursor,
   resolveCursor,
 } from "./cursor.ts"
+import { fakeCursorKeychain, fakeHttp, fakeSecurity } from "./testing.ts"
 import sand from "./testing/cursor-sand-usage.json"
 import summary from "./testing/cursor-usage-summary.json"
-import { fakeCursorKeychain, fakeHttp, fakeSecurity } from "./testing.ts"
 
 const start = "2026-10-03T04:00:00Z"
+
 const jwt = (sub: string): string =>
   `${Base64Url.encode('{"alg":"none"}')}.${Base64Url.encode(`{"sub":"${sub}"}`)}.sig`
+
 type Env =
   | HttpClient.HttpClient
   | CursorKeychain
@@ -36,6 +38,7 @@ const run = <A, E>(
 ) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse(start))
+
     return yield* body
   }).pipe(
     Effect.provide((options.http ?? fakeHttp([])).layer),
@@ -55,7 +58,9 @@ describe("Cursor discovery", () => {
     const out = await run(
       Effect.gen(function* () {
         const d = yield* discoverCursor({ userDir: "/u" })
+
         if (d.editor === undefined || d.cli === undefined) throw new Error("both legs expected")
+
         return [
           d.source,
           (yield* resolveCursor(d.editor, d.source)).id,
@@ -64,6 +69,7 @@ describe("Cursor discovery", () => {
       }),
       { sqlite: fakeSecurity(JSON.stringify(jwt(sub))), keychain: fakeCursorKeychain(jwt(sub)) },
     )
+
     expect(out[0]).toEqual({ _tag: "cursor", userDir: "/u" })
     expect(out.slice(1)).toEqual(["cursor:auth0|user1", "cursor:auth0|user1"])
   })
@@ -91,12 +97,14 @@ describe("Cursor discovery", () => {
       sqlite: fakeSecurity("", 1),
       keychain: fakeCursorKeychain(jwt(sub)),
     })
+
     expect(cliOnly.editor).toBeUndefined()
     expect(cliOnly.cli?.sub).toBe(sub)
     const none = await run(Effect.result(discoverCursor({ userDir: "/u" })), {
       sqlite: fakeSecurity("", 1),
       keychain: fakeCursorKeychain(),
     })
+
     expect(none).toMatchObject({ _tag: "Failure", failure: { reason: "no-credential" } })
   })
   test("a malformed editor value skips its leg", async () => {
@@ -104,6 +112,7 @@ describe("Cursor discovery", () => {
       sqlite: fakeSecurity("not json"),
       keychain: fakeCursorKeychain(jwt(sub)),
     })
+
     expect(d.editor).toBeUndefined()
     expect(d.cli?.sub).toBe(sub)
   })
@@ -112,6 +121,7 @@ describe("Cursor discovery", () => {
       sqlite: fakeSecurity(jwt(sub)),
       keychain: fakeCursorKeychain(),
     })
+
     expect(d.editor?.sub).toBe(sub)
     expect(d.cli).toBeUndefined()
   })
@@ -164,6 +174,7 @@ describe("Cursor endpoint", () => {
       sqlite: fakeSecurity(JSON.stringify(token)),
       keychain: fakeCursorKeychain(token),
     })
+
     expect(snapshot.account).toEqual({
       id: "cursor:auth0|user1",
       plan: "pro",
@@ -190,11 +201,13 @@ describe("Cursor endpoint", () => {
         onDemand: { enabled: true, used: 500, limit: 2000, remaining: 1500 },
       },
     }
+
     const http = fakeHttp([{ body }, { status: 500 }])
     const snapshot = await run(readCursor({ userDir: "/u" }), {
       http,
       sqlite: fakeSecurity(JSON.stringify(token)),
     })
+
     expect(snapshot.windows).toContainEqual({
       span: "month",
       scope: "on-demand",
@@ -211,11 +224,13 @@ describe("Cursor endpoint", () => {
         onDemand: { enabled: true, used: 1, limit: 0, remaining: -1 },
       },
     }
+
     const http = fakeHttp([{ body }, { status: 500 }])
     const snapshot = await run(readCursor({ userDir: "/u" }), {
       http,
       sqlite: fakeSecurity(JSON.stringify(token)),
     })
+
     expect(snapshot.windows).toHaveLength(2)
     expect(snapshot.windows.every((w) => w.resetsAt === undefined && w.scope !== "on-demand")).toBe(
       true,
@@ -227,6 +242,7 @@ describe("Cursor endpoint", () => {
       http,
       sqlite: fakeSecurity(JSON.stringify(token)),
     })
+
     expect(snapshot.windows).toHaveLength(2)
     expect(snapshot.windows.every((w) => w.span === "month")).toBe(true)
   })
@@ -237,11 +253,13 @@ describe("Cursor endpoint", () => {
       { body: summary },
       { body: sand },
     ])
+
     const snapshot = await run(readCursor({ userDir: "/u" }), {
       http,
       sqlite: fakeSecurity(JSON.stringify(token)),
       keychain: fakeCursorKeychain(cli),
     })
+
     expect(snapshot.account.id).toBe("cursor:auth0|user2")
     expect(http.requests[1]?.headers.cookie).toBe(`WorkosCursorSessionToken=user2%3A%3A${cli}`)
     expect(snapshot.windows).toHaveLength(3)
@@ -251,6 +269,7 @@ describe("Cursor endpoint", () => {
       http: fakeHttp([{ body: { ...summary, individualUsage: {}, teamUsage: {} } }]),
       sqlite: fakeSecurity(JSON.stringify(token)),
     })
+
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unsupported-plan" } })
   })
   test("a moved shape fails closed without secrets", async () => {
@@ -260,6 +279,7 @@ describe("Cursor endpoint", () => {
       ]),
       sqlite: fakeSecurity(JSON.stringify(token)),
     })
+
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
     expect(JSON.stringify(result)).not.toContain(token)
   })
@@ -268,6 +288,7 @@ describe("Cursor endpoint", () => {
       http: fakeHttp([{ status: 429, headers: { "retry-after": "30" } }]),
       sqlite: fakeSecurity(JSON.stringify(token)),
     })
+
     expect(result).toMatchObject({
       _tag: "Failure",
       failure: { reason: "rate-limited", retryAfter: Duration.seconds(30) },
@@ -281,11 +302,13 @@ describe("Cursor endpoint", () => {
         onDemand: summary.individualUsage.onDemand,
       },
     }
+
     const http = fakeHttp([{ body }, { status: 500 }])
     const snapshot = await run(readCursor({ userDir: "/u" }), {
       http,
       sqlite: fakeSecurity(JSON.stringify(token)),
     })
+
     expect(snapshot.windows).toEqual([{ span: "month", usedRatio: 0.42, resetsAt: reset }])
   })
   test("a forbidden summary is unsupported-plan", async () => {
@@ -293,6 +316,7 @@ describe("Cursor endpoint", () => {
       http: fakeHttp([{ status: 403 }]),
       sqlite: fakeSecurity(JSON.stringify(token)),
     })
+
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unsupported-plan" } })
   })
   test("an IMF retry-after becomes the back-off delay", async () => {
@@ -302,6 +326,7 @@ describe("Cursor endpoint", () => {
       ]),
       sqlite: fakeSecurity(JSON.stringify(token)),
     })
+
     expect(result).toMatchObject({
       _tag: "Failure",
       failure: { reason: "rate-limited", retryAfter: Duration.seconds(60) },
@@ -315,6 +340,7 @@ describe("Cursor endpoint", () => {
       sqlite: fakeSecurity(JSON.stringify(token)),
       keychain: fakeCursorKeychain(cli),
     })
+
     expect(snapshot.account.id).toBe("cursor:auth0|user1")
     expect(http.requests).toHaveLength(2)
     expect(http.requests[0]?.headers.cookie).toBe(cookie)

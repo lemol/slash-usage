@@ -12,9 +12,11 @@ import type { Reading } from "../../src/domain/index.ts"
 import { Usage } from "../../src/usage/index.ts"
 
 const live = process.env.SLASH_USAGE_LIVE === "1"
+
 if (!live) {
   console.log("live suite skipped: set SLASH_USAGE_LIVE=1 to read this machine's accounts")
 }
+
 const describeLive = live ? describe : describe.skip
 
 const home = process.env.HOME ?? ""
@@ -25,6 +27,7 @@ const newHarnessProviders = new Set(["muse", "cursor", "google-antigravity", "op
 const readJson = (path: string): unknown | undefined => {
   try {
     if (!existsSync(path)) return undefined
+
     return JSON.parse(readFileSync(path, "utf8")) as unknown
   } catch {
     return undefined
@@ -35,7 +38,9 @@ const codexAccountId = (): string | undefined => {
   const store = readJson(join(codexHome, "auth.json")) as
     | { tokens?: { account_id?: unknown; accountId?: unknown } }
     | undefined
+
   const id = store?.tokens?.account_id ?? store?.tokens?.accountId
+
   return typeof id === "string" && id.length > 0 ? id : undefined
 }
 
@@ -43,7 +48,9 @@ const piAccountId = (): string | undefined => {
   const store = readJson(join(piAgentDir, "auth.json")) as
     | { "openai-codex"?: { accountId?: unknown } }
     | undefined
+
   const id = store?.["openai-codex"]?.accountId
+
   return typeof id === "string" && id.length > 0 ? id : undefined
 }
 
@@ -65,9 +72,13 @@ const piAccountId = (): string | undefined => {
 
 const museAuthPath = (): string => {
   const override = process.env.MUSE_AUTH_PATH
+
   if (override !== undefined && override !== "") return override
+
   const xdg = process.env.XDG_CONFIG_HOME
+
   if (xdg !== undefined && xdg !== "") return join(xdg, "muse", "auth.json")
+
   return join(home, ".config", "muse", "auth.json")
 }
 
@@ -75,7 +86,9 @@ const museLoggedIn = (): boolean => {
   const store = readJson(museAuthPath()) as
     | { providers?: { meta?: { mechanism?: unknown; access_token?: unknown } } }
     | undefined
+
   const meta = store?.providers?.meta
+
   // Muse rejects API-key mechanisms before it constructs a subscription account.
   return (
     meta?.mechanism === "oauth" &&
@@ -93,6 +106,7 @@ const hasJwtSub = (token: string): boolean => {
       .trim()
       .split(".")[1]
       ?.replace(/[\n\r]/g, "")
+
     if (
       payload === undefined ||
       payload.length % 4 === 1 ||
@@ -100,7 +114,9 @@ const hasJwtSub = (token: string): boolean => {
     ) {
       return false
     }
+
     const claims: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"))
+
     return (
       typeof claims === "object" &&
       claims !== null &&
@@ -119,8 +135,11 @@ const cursorLoggedIn = (): boolean => {
       : process.platform === "win32"
         ? join(home, "AppData", "Roaming", "Cursor", "User")
         : join(home, ".config", "Cursor", "User")
+
   const db = join(userDir, "globalStorage", "state.vscdb")
+
   if (!existsSync(db)) return false
+
   // A read-only query for the session value: fast local file, no secrets leave here.
   try {
     const output = execFileSync(
@@ -128,11 +147,14 @@ const cursorLoggedIn = (): boolean => {
       [`file:${db}?mode=ro`, "SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessToken';"],
       { timeout: 5_000, stdio: ["ignore", "pipe", "ignore"] },
     )
+
     const stored = output.toString().trim()
+
     // Cursor supports both JSON-string and raw JWT values, but only a JWT
     // whose payload has `sub` can construct a Cursor account.
     try {
       const json: unknown = JSON.parse(stored)
+
       return typeof json === "string" && hasJwtSub(json)
     } catch {
       return hasJwtSub(stored)
@@ -147,8 +169,11 @@ const antigravityLoggedIn = (): boolean => {
   const token = readJson(join(geminiDir, "antigravity-cli", "antigravity-oauth-token")) as
     | { id_token?: unknown }
     | undefined
+
   if (typeof token?.id_token === "string" && hasJwtSub(token.id_token)) return true
+
   const creds = readJson(join(geminiDir, "oauth_creds.json")) as { id_token?: unknown } | undefined
+
   // The access token is only a request fallback; discovery still needs the
   // identity-bearing id_token before it can yield an Antigravity account.
   return typeof creds?.id_token === "string" && hasJwtSub(creds.id_token)
@@ -156,7 +181,9 @@ const antigravityLoggedIn = (): boolean => {
 
 const openCodeDataDir = (): string => {
   const xdg = process.env.XDG_DATA_HOME
+
   if (xdg !== undefined && xdg !== "") return join(xdg, "opencode")
+
   return join(home, ".local", "share", "opencode")
 }
 
@@ -166,8 +193,10 @@ const openCodeDataDir = (): string => {
 // OpenAI readers under other account prefixes, so they are not evidence here.
 const openCodeLoggedIn = (): boolean => {
   if ((process.env.OPENCODE_GO_API_KEY ?? "") !== "") return true
+
   const authContent = process.env.OPENCODE_AUTH_CONTENT ?? ""
   let store: unknown
+
   if (authContent !== "") {
     try {
       store = JSON.parse(authContent)
@@ -177,10 +206,14 @@ const openCodeLoggedIn = (): boolean => {
   } else {
     store = readJson(join(openCodeDataDir(), "auth.json"))
   }
+
   if (typeof store !== "object" || store === null) return false
+
   const entries = store as Record<string, unknown>
+
   return ["opencode-go", "opencode"].some((name) => {
     const entry = entries[name] as { type?: unknown; key?: unknown } | null | undefined
+
     return entry?.type === "api" && typeof entry.key === "string" && entry.key !== ""
   })
 }
@@ -194,6 +227,7 @@ const newHarnessLoginEvidence: Readonly<Record<string, () => boolean>> = {
 
 const allLive = Effect.gen(function* () {
   const service = yield* Usage
+
   return yield* service.all({ refresh: true })
 }).pipe(
   Effect.provide(
@@ -209,10 +243,12 @@ const allLive = Effect.gen(function* () {
 describeLive("live accounts", () => {
   test("every reading is well-formed", async () => {
     const readings: ReadonlyArray<Reading> = await allLive
+
     for (const reading of readings) {
       expect(reading.account.id).toMatch(
         /^(anthropic|openai|muse|cursor|google-antigravity|opencode):.+/,
       )
+
       if (reading._tag === "Snapshot") {
         for (const window of reading.windows) {
           expect(window.usedRatio).toBeGreaterThanOrEqual(0)
@@ -229,8 +265,10 @@ describeLive("live accounts", () => {
         ]).toContain(reading.reason)
       }
     }
+
     for (const provider of newHarnessProviders) {
       const accounts = readings.filter((reading) => reading.account.id.startsWith(`${provider}:`))
+
       // A provider with no login on this machine leaves no readings at all
       // (locations without a login add no account), so its absence is
       // skipped, not failed. A provider whose file store holds a login but
@@ -240,26 +278,35 @@ describeLive("live accounts", () => {
         console.log(`live check skipped for ${provider}: not logged in on this machine`)
         continue
       }
+
       expect(accounts.length).toBeGreaterThan(0)
     }
+
     const summary = readings.map((reading) =>
       reading._tag === "Snapshot"
         ? `${reading.account.id} plan=${reading.account.plan ?? "-"} windows=${reading.windows.length} via=${reading.via} stale=${reading.stale}`
         : `${reading.account.id} unknown(${reading.reason})`,
     )
+
     console.log(summary.join("\n") || "(no accounts)")
   }, 120_000)
 
   test("a pi openai-codex login and Codex CLI on one account read as one row", async () => {
     const codex = codexAccountId()
     const pi = piAccountId()
+
     if (codex === undefined || pi === undefined || codex !== pi) {
       console.log(`merge check not applicable here (codex=${codex ?? "-"} pi=${pi ?? "-"})`)
+
       return
     }
+
     const readings: ReadonlyArray<Reading> = await allLive
     const rows = readings.filter((reading) => reading.account.id === `openai:${codex}`)
     expect(rows).toHaveLength(1)
-    expect(rows[0]?.account.sources.map((source) => source._tag).sort()).toEqual(["codex", "pi"])
+    expect(rows[0]?.account.sources.map((source) => source._tag).toSorted()).toEqual([
+      "codex",
+      "pi",
+    ])
   }, 120_000)
 })

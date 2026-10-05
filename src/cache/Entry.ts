@@ -54,5 +54,6 @@ export const nextBackoff = (
           minimum: firstBackoff,
           maximum: longestBackoff,
         }))
+
   return { until: DateTime.addDuration(now, delay), delay }
 }

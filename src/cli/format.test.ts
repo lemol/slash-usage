@@ -65,6 +65,7 @@ describe("formatTable", () => {
       reason: "auth-expired",
       detail: "ChatGPT usage rejected the token",
     }
+
     const lines = formatTable([unknown], now).split("\n")
     expect(lines).toHaveLength(2)
     expect(lines[1]).toContain("openai:acct-1")
@@ -77,6 +78,7 @@ describe("formatTable", () => {
       stale: true,
       observedAt: DateTime.makeUnsafe("2026-10-03T03:48:00Z"),
     }
+
     const lines = formatTable([stale], now).split("\n")
     expect(lines[1]).toContain("endpoint (stale)")
     expect(lines[1]).toContain("12m")
@@ -114,6 +116,7 @@ describe("formatSources", () => {
         unsupported: ["github-copilot"],
       },
     ])
+
     const lines = table.split("\n")
     expect(lines[0]?.split(/\s+/)).toEqual(["source", "location", "account", "status"])
     expect(lines[1]).toContain("anthropic:org-1")
@@ -136,6 +139,7 @@ describe("formatSources", () => {
         unsupported: [],
       },
     ])
+
     const [row = ""] = table.split("\n").slice(1)
     expect(row).toContain("auth-expired: Claude OAuth token expired")
     expect(row).not.toMatch(/(?:^|\s)ok(?:;|\s|$)/)
@@ -159,6 +163,7 @@ describe("formatSources", () => {
         unsupported: [],
       },
     ])
+
     const [row = ""] = table.split("\n").slice(1)
     expect(row).toContain("ok")
     expect(row).toContain("auth-expired: Claude OAuth token expired")
@@ -179,6 +184,7 @@ describe("readingsJson", () => {
       reason: "auth-expired",
       detail: "ChatGPT usage rejected the token",
     }
+
     const parsed = JSON.parse(readingsJson([unknown])) as Array<Record<string, unknown>>
     expect(parsed).toHaveLength(1)
     expect(parsed[0]).toMatchObject({ _tag: "Unknown", reason: "auth-expired" })

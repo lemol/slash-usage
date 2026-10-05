@@ -5,6 +5,7 @@ import { activeBackoff, type Backoff, isFresh, nextBackoff } from "./Entry.ts"
 
 const now = DateTime.makeUnsafe("2026-10-02T12:00:00Z")
 const account = { id: makeAccountId("openai", "acct-1"), sources: [] }
+
 const minutes = (n: number) => Duration.minutes(n)
 const later = (duration: Duration.Duration) => DateTime.addDuration(now, duration)
 
@@ -32,10 +33,12 @@ describe("nextBackoff", () => {
   test("doubles up to an hour", () => {
     const delays: number[] = []
     let backoff: Backoff | undefined
+
     for (let i = 0; i < 6; i++) {
       backoff = nextBackoff(backoff, now)
       delays.push(Duration.toMinutes(backoff.delay))
     }
+
     expect(delays).toEqual([5, 10, 20, 40, 60, 60])
   })
 

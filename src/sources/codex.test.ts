@@ -14,12 +14,12 @@ import { TestClock } from "effect/testing"
 import type { Account } from "../domain/index.ts"
 import { discoverCodex, readCodex, readCodexCli, readCodexFiles } from "./codex.ts"
 import { OpenAI, OpenAICredential } from "./openai.ts"
-import appServer from "./testing/codex-app-server.json"
+import { type FakeResponse, fakeAppServer, fakeFiles, fakeHttp } from "./testing.ts"
 import appServerWeeklyOnly from "./testing/codex-app-server-weekly-only.json"
+import appServer from "./testing/codex-app-server.json"
 import stored from "./testing/codex-credentials.json"
 import { rolloutContent } from "./testing/codex-rollout.ts"
 import openaiUsage from "./testing/openai-usage.json"
-import { type FakeResponse, fakeAppServer, fakeFiles, fakeHttp } from "./testing.ts"
 
 const raw = JSON.stringify(stored)
 const start = "2026-10-03T04:00:00Z"
@@ -42,8 +42,10 @@ const run = <A, E>(
   const http = fakeHttp(options.responses ?? [])
   const files = options.files ?? fakeFiles({ "/home/fake/.codex/auth.json": raw })
   const app = options.appServer ?? fakeAppServer({ spawnFailure: true })
+
   return Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse(start))
+
     return yield* body
   }).pipe(
     Effect.provide(OpenAI.layer.pipe(Layer.provide(http.layer))),
@@ -77,6 +79,7 @@ describe("Codex discovery", () => {
         files,
         env: { CODEX_HOME: "/env/codex" },
       })
+
       expect(login.source.home).toBe(home)
       expect(files.reads).toEqual([`${home}/auth.json`])
     }
@@ -91,6 +94,7 @@ describe("Codex discovery", () => {
     const result = await run(Effect.result(discoverCodex()), {
       files: fakeFiles({}, true),
     })
+
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
   })
 
@@ -103,7 +107,9 @@ describe("Codex discovery", () => {
     const result = await run(Effect.result(discoverCodex()), {
       files: fakeFiles({ "/home/fake/.codex/auth.json": text }),
     })
+
     expect(result._tag).toBe("Failure")
+
     if (result._tag === "Failure") {
       expect(["shape-changed", "no-credential"]).toContain(result.failure.reason)
       expect(JSON.stringify(result)).not.toContain("REDACTED-bad-token")
@@ -116,6 +122,7 @@ describe("Codex CLI path", () => {
     const app = fakeAppServer({
       rateLimitsResponses: [appServer],
     })
+
     const snapshot = await run(readCodex(), { appServer: app })
     expect(snapshot.via).toBe("cli")
     expect(snapshot.account).toEqual({
@@ -145,9 +152,11 @@ describe("Codex CLI path", () => {
     const app = fakeAppServer({
       rateLimitsResponses: [appServer],
     })
+
     const snapshot = await run(readCodexCli(account, source, { home: "/custom/codex" }), {
       appServer: app,
     })
+
     expect(snapshot.via).toBe("cli")
     expect(app.commands).toHaveLength(1)
     expect(app.commands[0]).toMatchObject({
@@ -169,6 +178,7 @@ describe("Codex CLI path", () => {
         },
       ],
     })
+
     const snapshot = await run(readCodexCli(account, source), { appServer: app })
     expect(snapshot.via).toBe("cli")
     expect(snapshot.windows).toEqual([
@@ -189,6 +199,7 @@ describe("Codex CLI path", () => {
     const app = fakeAppServer({
       rateLimitsResponses: [{ rateLimits: {} }, appServer],
     })
+
     const snapshot = await run(readCodex(), { appServer: app })
     expect(snapshot.via).toBe("cli")
     expect(app.requests.map((r) => r.method)).toEqual([
@@ -203,6 +214,7 @@ describe("Codex CLI path", () => {
     const app = fakeAppServer({
       rateLimitsResponses: [appServerWeeklyOnly],
     })
+
     const snapshot = await run(readCodex(), { appServer: app })
     expect(snapshot.via).toBe("cli")
     expect(snapshot.account.plan).toBe("pro")
@@ -223,6 +235,7 @@ describe("Codex CLI path", () => {
       ],
       rateLimitsResponses: [appServer],
     })
+
     const snapshot = await run(readCodex(), { appServer: app })
     expect(snapshot.via).toBe("cli")
     expect(snapshot.windows).toHaveLength(2)
@@ -232,6 +245,7 @@ describe("Codex CLI path", () => {
     const app = fakeAppServer({
       initializeError: { code: -32603, message: "Initialize failed" },
     })
+
     const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
     expect(result).toMatchObject({
       _tag: "Failure",
@@ -243,6 +257,7 @@ describe("Codex CLI path", () => {
     const app = fakeAppServer({
       rateLimitsResponses: [{ error: { code: -32000, message: "Rate limit read failure" } }],
     })
+
     const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
     expect(result).toMatchObject({
       _tag: "Failure",
@@ -264,6 +279,7 @@ describe("Codex CLI path", () => {
           },
         ],
       })
+
       const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
       expect(result).toMatchObject({
         _tag: "Failure",
@@ -291,8 +307,10 @@ describe("Codex CLI path", () => {
         },
       ],
     })
+
     const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
     expect(result._tag).toBe("Failure")
+
     if (result._tag === "Failure") {
       expect(result.failure.reason).toBe("shape-changed")
     }
@@ -305,6 +323,7 @@ describe("Codex Files fallback", () => {
       "/home/fake/.codex/auth.json": raw,
       "/home/fake/.codex/sessions/s1/rollout-1.jsonl": rolloutContent,
     })
+
     // CLI fails, endpoint fails
     const app = fakeAppServer({ spawnFailure: true })
     const snapshot = await run(readCodex(), {
@@ -312,6 +331,7 @@ describe("Codex Files fallback", () => {
       appServer: app,
       responses: [{ status: 500 }],
     })
+
     expect(snapshot.via).toBe("files")
     expect(snapshot.account).toEqual({
       id: "openai:account-placeholder",
@@ -339,6 +359,7 @@ describe("Codex Files fallback", () => {
       "/home/fake/.codex/sessions/s1/rollout-1.jsonl":
         '{"type":"token_count","timestamp":"2026-10-03T03:30:00.000Z","rate_limits":{"limit_id":"codex","plan_type":"plus","primary":{"used_percent":25,"window_minutes":300,"resets_at":1791005000},"secondary":{"used_percent":60,"window_minutes":10080,"resets_at":1791505000}}}',
     })
+
     const snapshot = await run(readCodexFiles(account, source), { files })
     expect(snapshot.via).toBe("files")
     expect(DateTime.formatIso(snapshot.observedAt)).toBe("2026-10-03T03:30:00.000Z")
@@ -364,6 +385,7 @@ describe("Codex Files fallback", () => {
       "/home/fake/.codex/auth.json": raw,
       "/home/fake/.codex/sessions/s1/rollout-1.jsonl": line,
     })
+
     const result = await run(Effect.result(readCodexFiles(account, source)), { files })
     expect(result).toMatchObject({
       _tag: "Failure",
@@ -379,11 +401,13 @@ describe("Codex fall-through order cli -> endpoint -> files", () => {
       "/home/fake/.codex/auth.json": raw,
       "/home/fake/.codex/sessions/s1/rollout-1.jsonl": rolloutContent,
     })
+
     const snapshot = await run(readCodex(), {
       appServer: app,
       files,
       responses: [{ body: openaiUsage }],
     })
+
     expect(snapshot.via).toBe("cli")
   })
 
@@ -391,15 +415,18 @@ describe("Codex fall-through order cli -> endpoint -> files", () => {
     const app = fakeAppServer({
       rateLimitsResponses: [{ rateLimits: {} }, { rateLimits: {} }],
     })
+
     const files = fakeFiles({
       "/home/fake/.codex/auth.json": raw,
       "/home/fake/.codex/sessions/s1/rollout-1.jsonl": rolloutContent,
     })
+
     const snapshot = await run(readCodex(), {
       appServer: app,
       files,
       responses: [{ body: openaiUsage }],
     })
+
     expect(snapshot.via).toBe("endpoint")
   })
 
@@ -409,11 +436,13 @@ describe("Codex fall-through order cli -> endpoint -> files", () => {
       "/home/fake/.codex/auth.json": raw,
       "/home/fake/.codex/sessions/s1/rollout-1.jsonl": rolloutContent,
     })
+
     const snapshot = await run(readCodex(), {
       appServer: app,
       files,
       responses: [{ status: 500 }],
     })
+
     expect(snapshot.via).toBe("files")
   })
 
@@ -422,11 +451,13 @@ describe("Codex fall-through order cli -> endpoint -> files", () => {
     const files = fakeFiles({
       "/home/fake/.codex/auth.json": raw,
     })
+
     const result = await run(Effect.result(readCodex()), {
       appServer: app,
       files,
       responses: [{ status: 500 }],
     })
+
     expect(result._tag).toBe("Failure")
   })
 })

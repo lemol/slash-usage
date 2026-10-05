@@ -51,6 +51,7 @@ export const withLock =
       const opts = { ...defaultLockOptions, ...options }
       const fs = yield* FileSystem.FileSystem
       const processes = yield* Processes
+
       const failed = (cause: unknown) => new LockError({ path, cause })
 
       // What is in the lock file now, if it still exists.
@@ -72,17 +73,20 @@ export const withLock =
               Effect.map(DateTime.fromDateUnsafe),
               Effect.orElseSucceed(() => now),
             )
+
         if (
           DateTime.toEpochMillis(now) - DateTime.toEpochMillis(since) >
           Duration.toMillis(opts.staleAfter)
         ) {
           return true
         }
+
         return Option.isSome(holder) && !(yield* processes.isRunning(holder.value.pid))
       })
 
       const acquire = Effect.gen(function* () {
         const deadline = DateTime.addDuration(yield* DateTime.now, opts.timeout)
+
         while (true) {
           const now = yield* DateTime.now
           const mine = Schema.encodeSync(HolderJson)({ pid: processes.pid, startedAt: now })
@@ -91,23 +95,30 @@ export const withLock =
             Effect.catchIf(isReason("AlreadyExists"), () => Effect.succeed(false)),
             Effect.mapError(failed),
           )
+
           if (created) return mine
 
           const theirs = yield* current
+
           if (Option.isNone(theirs)) continue
+
           if (yield* isAbandoned(theirs.value, now)) {
             // Remove it only if it is still the lock we judged, so a process that
             // took it over a moment ago keeps it.
             const again = yield* current
+
             if (Option.contains(again, theirs.value)) {
               yield* fs.remove(path).pipe(
                 Effect.catchIf(isReason("NotFound"), () => Effect.void),
                 Effect.mapError(failed),
               )
             }
+
             continue
           }
+
           if (!DateTime.isLessThan(now, deadline)) return yield* new LockTimeout({ path })
+
           yield* Effect.sleep(opts.retryEvery)
         }
       })

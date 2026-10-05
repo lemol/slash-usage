@@ -24,6 +24,7 @@ describe("classifySpan", () => {
       expect(Duration.isDuration(span)).toBe(true)
       expect(Duration.equals(span as Duration.Duration, duration)).toBe(true)
     }
+
     expect(Duration.isDuration(classifySpan(Duration.days(32)))).toBe(true)
   })
 })
@@ -53,6 +54,7 @@ describe("Window", () => {
 
   test("round-trips through JSON with a named or a free span", () => {
     const resetsAt = DateTime.makeUnsafe("2026-10-02T15:00:00Z")
+
     for (const window of [
       { span: "week" as const, scope: "opus", usedRatio: 0.5, resetsAt },
       { span: Duration.minutes(90), usedRatio: 0.1 },

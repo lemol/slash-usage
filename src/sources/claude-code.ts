@@ -16,6 +16,7 @@ export class Keychain extends Context.Service<
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const read = Effect.gen(function* () {
         if (process.platform !== "darwin") return Option.none<string>()
+
         const handle = yield* spawner.spawn(
           ChildProcess.make(
             "/usr/bin/security",
@@ -23,14 +24,19 @@ export class Keychain extends Context.Service<
             { stderr: "ignore" },
           ),
         )
+
         const output = yield* Stream.mkString(Stream.decodeText(handle.stdout))
         const exit = yield* handle.exitCode
+
         if (exit === 44) return Option.none<string>()
-        if (exit !== 0)
+
+        if (exit !== 0) {
           return yield* new ReadError({
             reason: "unreachable",
             detail: "Claude Keychain item could not be read",
           })
+        }
+
         return Option.some(output)
       }).pipe(
         Effect.scoped,
@@ -43,6 +49,7 @@ export class Keychain extends Context.Service<
             }),
         ),
       )
+
       return Keychain.of({ read })
     }),
   )
@@ -53,11 +60,14 @@ const decodeStore = Effect.fnUntraced(function* (raw: string) {
   const store = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Store))(raw).pipe(
     Effect.mapError((error) => shapeError("Claude credential store", error)),
   )
-  if (store.claudeAiOauth === undefined)
+
+  if (store.claudeAiOauth === undefined) {
     return yield* new ReadError({
       reason: "no-credential",
       detail: "Claude store has no subscription login",
     })
+  }
+
   return store.claudeAiOauth
 })
 
@@ -78,26 +88,31 @@ export interface ClaudeLogin {
 /** Keychain first, then the selected directory — or only the directory with `skipKeychain`. Never writes either store. */
 export const discoverClaudeCode = Effect.fnUntraced(function* (options?: ClaudeCodeOptions) {
   const path = yield* Path.Path
+
   const configError = () =>
     new ReadError({
       reason: "unreachable",
       detail: "Claude config directory could not be determined",
     })
+
   const configured =
     options?.configDir === undefined
       ? yield* Config.option(Config.NonEmptyString("CLAUDE_CONFIG_DIR")).pipe(
           Effect.mapError(configError),
         )
       : Option.some(options.configDir)
+
   const configDir = Option.isSome(configured)
     ? configured.value
     : path.join(yield* Config.NonEmptyString("HOME").pipe(Effect.mapError(configError)), ".claude")
+
   const source = { _tag: "claude-code", configDir } as const
   const keychain = yield* Keychain
   const skipped = new ReadError({
     reason: "no-credential",
     detail: "Claude Keychain holds the default login only",
   })
+
   const first =
     options?.skipKeychain === true
       ? ({ _tag: "Failure", failure: skipped } as const)
@@ -115,6 +130,7 @@ export const discoverClaudeCode = Effect.fnUntraced(function* (options?: ClaudeC
             ),
           ),
         )
+
   if (first._tag === "Success") return { source, credential: first.success } satisfies ClaudeLogin
 
   const fs = yield* FileSystem.FileSystem
@@ -128,12 +144,14 @@ export const discoverClaudeCode = Effect.fnUntraced(function* (options?: ClaudeC
             })
           : first.failure
       }
+
       return new ReadError({
         reason: "unreachable",
         detail: "Claude credential file could not be read",
       })
     }),
   )
+
   return { source, credential: yield* decodeStore(raw) } satisfies ClaudeLogin
 })
 
@@ -142,5 +160,6 @@ export const readClaudeCode = Effect.fnUntraced(function* (options?: ClaudeCodeO
   const login = yield* discoverClaudeCode(options)
   const provider = yield* Anthropic
   const account = yield* provider.resolve(login.credential, login.source)
+
   return yield* provider.read(account, login.credential)
 })

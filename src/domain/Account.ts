@@ -74,6 +74,7 @@ export interface Sighting {
  */
 export const mergeAccounts = (sightings: ReadonlyArray<Sighting>): Account[] => {
   const merged = new Map<AccountId, { account: Account; keys: Set<string> }>()
+
   for (const { id, source, plan, name } of sightings) {
     const entry = merged.get(id) ?? { account: { id, sources: [] }, keys: new Set<string>() }
     const { account, keys } = entry
@@ -87,5 +88,6 @@ export const mergeAccounts = (sightings: ReadonlyArray<Sighting>): Account[] => 
     keys.add(key)
     merged.set(id, entry)
   }
+
   return [...merged.values()].map(({ account }) => account)
 }

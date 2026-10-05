@@ -82,27 +82,36 @@ export class MuseKeychain extends Context.Service<
     MuseKeychain,
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
       const unreadable = () =>
         new ReadError({ reason: "unreachable", detail: "Muse Keychain item could not be read" })
+
       const exists = Effect.gen(function* () {
         if (process.platform !== "darwin") return false
+
         const handle = yield* spawner.spawn(
           ChildProcess.make("/usr/bin/security", ["find-generic-password", "-s", keychainService], {
             stdout: "ignore",
             stderr: "ignore",
           }),
         )
+
         const exit = yield* handle.exitCode
+
         if (exit === 44) return false
+
         if (exit !== 0) return yield* unreadable()
+
         return true
       }).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.mapError(unreadable))
+
       // A person types the login password into the dialog, so the bound is
       // generous. The outcome, a refusal included, is shared for a minute so
       // discovery and the read that follows run `security` once. (With
       // "Allow", macOS shows that one read's dialog twice.)
       const read = yield* Effect.gen(function* () {
         if (process.platform !== "darwin") return Option.none<string>()
+
         const handle = yield* spawner.spawn(
           ChildProcess.make(
             "/usr/bin/security",
@@ -112,10 +121,14 @@ export class MuseKeychain extends Context.Service<
             },
           ),
         )
+
         const output = yield* Stream.mkString(Stream.decodeText(handle.stdout))
         const exit = yield* handle.exitCode
+
         if (exit === 44) return Option.none<string>()
+
         if (exit !== 0) return yield* unreadable()
+
         return Option.some(output)
       }).pipe(
         Effect.scoped,
@@ -123,6 +136,7 @@ export class MuseKeychain extends Context.Service<
         Effect.mapError(unreadable),
         Effect.cachedWithTTL("1 minute"),
       )
+
       return MuseKeychain.of({ exists, read })
     }),
   )
@@ -212,6 +226,7 @@ const MuseKeychainSecret = Schema.Struct({
 /** The auth file's location and its `meta` login, decoded. */
 const readMuseAuth = Effect.fnUntraced(function* (options?: MuseOptions) {
   const path = yield* Path.Path
+
   const configError = () =>
     new ReadError({
       reason: "unreachable",
@@ -228,6 +243,7 @@ const readMuseAuth = Effect.fnUntraced(function* (options?: MuseOptions) {
     const museAuthPath = yield* Config.option(Config.NonEmptyString("MUSE_AUTH_PATH")).pipe(
       Effect.mapError(configError),
     )
+
     if (Option.isSome(museAuthPath)) {
       authFilePath = museAuthPath.value
       sourceConfigDir = path.dirname(museAuthPath.value)
@@ -235,6 +251,7 @@ const readMuseAuth = Effect.fnUntraced(function* (options?: MuseOptions) {
       const xdg = yield* Config.option(Config.NonEmptyString("XDG_CONFIG_HOME")).pipe(
         Effect.mapError(configError),
       )
+
       if (Option.isSome(xdg) && path.isAbsolute(xdg.value)) {
         sourceConfigDir = path.join(xdg.value, "muse")
         authFilePath = path.join(sourceConfigDir, "auth.json")
@@ -255,6 +272,7 @@ const readMuseAuth = Effect.fnUntraced(function* (options?: MuseOptions) {
           detail: "Muse auth file is absent",
         })
       }
+
       return new ReadError({
         reason: "unreachable",
         detail: "Muse auth file could not be read",
@@ -303,6 +321,7 @@ export const discoverMuse = Effect.fnUntraced(function* (options?: MuseOptions) 
     const credential = yield* Schema.decodeUnknownEffect(MuseCredential)({
       accessToken: fileToken,
     }).pipe(Effect.mapError((error) => shapeError("Muse credential", error)))
+
     return {
       source: { _tag: "muse", configDir: sourceConfigDir } as const,
       credential,
@@ -317,6 +336,7 @@ export const discoverMuse = Effect.fnUntraced(function* (options?: MuseOptions) 
   }
 
   const kc = yield* MuseKeychain
+
   if (options?.allowKeychain !== true) {
     if (yield* kc.exists) {
       return yield* new ReadError({
@@ -324,12 +344,15 @@ export const discoverMuse = Effect.fnUntraced(function* (options?: MuseOptions) 
         detail: "Muse token is in the macOS Keychain; reading it shows a password prompt",
       })
     }
+
     return yield* new ReadError({
       reason: "no-credential",
       detail: "Muse auth file has no access token",
     })
   }
+
   const item = yield* kc.read
+
   if (Option.isNone(item)) {
     return yield* new ReadError({
       reason: "no-credential",
@@ -350,6 +373,7 @@ export const discoverMuse = Effect.fnUntraced(function* (options?: MuseOptions) 
     const credential = yield* Schema.decodeUnknownEffect(MuseCredential)({
       accessToken: kcToken,
     }).pipe(Effect.mapError((error) => shapeError("Muse credential", error)))
+
     return {
       source: { _tag: "muse", configDir: sourceConfigDir } as const,
       credential,
@@ -372,6 +396,7 @@ export const discoverMuse = Effect.fnUntraced(function* (options?: MuseOptions) 
 const seconds = Schema.decodeUnknownOption(
   Schema.NumberFromString.pipe(Schema.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0))),
 )
+
 const instant = Schema.decodeUnknownOption(Schema.DateTimeUtcFromString)
 const httpDate = Schema.decodeUnknownOption(
   Schema.String.check(
@@ -403,6 +428,7 @@ export class Muse extends Context.Service<
           HttpClientRequest.setHeader("x-api-version", "1.0.0"),
           HttpClientRequest.bodyJsonUnsafe({ onboard: false }),
         )
+
         const response = yield* client.execute(request).pipe(
           Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
           Effect.mapError(
@@ -422,18 +448,21 @@ export class Muse extends Context.Service<
             detail: "Muse key refused a redirect",
           })
         }
+
         if (response.status === 401) {
           return yield* new ReadError({
             reason: "auth-expired",
             detail: "Muse key rejected the OAuth token",
           })
         }
+
         if (response.status === 403) {
           return yield* new ReadError({
             reason: "unsupported-plan",
             detail: "Muse key access is forbidden",
           })
         }
+
         if (response.status === 429) {
           const raw = response.headers["retry-after"]?.trim()
           const now = yield* DateTime.now
@@ -449,12 +478,14 @@ export class Muse extends Context.Service<
                       ),
                     ),
                 })
+
           return yield* new ReadError({
             reason: "rate-limited",
             detail: "Muse key returned HTTP 429",
             ...(Option.isSome(delay) && { retryAfter: delay.value }),
           })
         }
+
         if (response.status < 200 || response.status >= 300) {
           return yield* new ReadError({
             reason: "unreachable",
@@ -482,12 +513,14 @@ export class Muse extends Context.Service<
             detail: "Muse subscription is inactive",
           })
         }
+
         if (decoded.is_subs_active !== true) {
           return yield* new ReadError({
             reason: "shape-changed",
             detail: "Muse key: is_subs_active is absent",
           })
         }
+
         if (!decoded.user_email || decoded.user_email.trim() === "") {
           return yield* new ReadError({
             reason: "shape-changed",
@@ -496,18 +529,21 @@ export class Muse extends Context.Service<
         }
 
         const windows: Window[] = []
+
         if (decoded.subs_usage?.window !== undefined) {
           const w = decoded.subs_usage.window
           const span =
             w.window_duration_mins === undefined
               ? "5h"
               : classifySpan(Duration.minutes(w.window_duration_mins))
+
           windows.push({
             span,
             usedRatio: usedRatio(w.used_percent, "percent"),
             ...(w.resets_at !== undefined && { resetsAt: DateTime.fromEpochSeconds(w.resets_at) }),
           })
         }
+
         if (decoded.subs_usage?.weekly !== undefined) {
           const w = decoded.subs_usage.weekly
           windows.push({
@@ -544,6 +580,7 @@ export class Muse extends Context.Service<
           stale: false,
         }
       })
+
       return Muse.of({ read })
     }),
   )
@@ -552,5 +589,6 @@ export class Muse extends Context.Service<
 export const readMuse = Effect.fnUntraced(function* (options?: MuseOptions) {
   const login = yield* discoverMuse(options)
   const muse = yield* Muse
+
   return yield* muse.read(login.credential, login.source)
 })

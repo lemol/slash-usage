@@ -22,6 +22,7 @@ const dummyHttp = Layer.succeed(
 describe("Antigravity process execution (slow tier)", () => {
   test("spawns a real process for agy /usage and reads windows", async () => {
     const dir = mkdtempSync(join(tmpdir(), "agy-slow-test-"))
+
     try {
       const cliDir = join(dir, "antigravity-cli")
       const wrapper = join(dir, "agy")
@@ -39,6 +40,7 @@ describe("Antigravity process execution (slow tier)", () => {
           Effect.provide(BunServices.layer),
         ),
       )
+
       expect(snapshot.via).toBe("cli")
       expect(snapshot.account.id).toBe("google-antigravity:slow-user")
       expect(snapshot.windows).toHaveLength(4)

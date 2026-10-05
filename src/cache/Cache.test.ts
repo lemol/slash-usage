@@ -37,7 +37,9 @@ const run = <A, E>(
       directory,
       lock: { timeout: "100 millis", retryEvery: "5 millis" },
     }).pipe(Layer.provide(fakeProcesses(100, options.running)))
+
     if (!options.liveClock) yield* TestClock.setTime(Date.parse(start))
+
     return yield* body(directory).pipe(Effect.provide(cache))
   }).pipe(
     options.liveClock ? (effect) => effect : Effect.provide(TestClock.layer()),
@@ -51,8 +53,10 @@ const counter = (usedRatio = 0.5) => {
   const calls = { count: 0 }
   const fetch = Effect.gen(function* () {
     calls.count++
+
     return snapshotAt(yield* DateTime.now, usedRatio)
   })
+
   return { calls, fetch }
 }
 
@@ -60,8 +64,10 @@ const failing = (error: ReadError) => {
   const calls = { count: 0 }
   const fetch = Effect.suspend(() => {
     calls.count++
+
     return Effect.fail(error)
   })
+
   return { calls, fetch }
 }
 
@@ -143,6 +149,7 @@ describe("freshness", () => {
           ...account,
           sources: [...account.sources, { _tag: "pi", agentDir: "/home/me/.pi/agent" }],
         }
+
         const cache = yield* Cache
         const reading = yield* cache.read(merged, counter().fetch)
         expect(reading.account).toEqual(merged)
@@ -170,6 +177,7 @@ describe("stale fallback", () => {
         const reading = yield* read(
           failing(new ReadError({ reason: "unreachable", detail: "ECONNREFUSED" })).fetch,
         )
+
         expect(reading).toMatchObject({ _tag: "Snapshot", stale: true })
         expect(used(reading)).toBe(0.3)
         expect(reading._tag === "Snapshot" && DateTime.formatIso(reading.observedAt)).toBe(
@@ -184,6 +192,7 @@ describe("stale fallback", () => {
         const reading = yield* read(
           failing(new ReadError({ reason: "auth-expired", detail: "token expired" })).fetch,
         )
+
         expect(reading).toEqual({
           _tag: "Unknown",
           account,
@@ -253,6 +262,7 @@ describe("back-off", () => {
             expect(blocked.calls.count).toBe(0)
             yield* TestClock.adjust("1 minute")
           })
+
         yield* read(failing(rateLimited()).fetch)
         yield* holds(5)
         yield* read(failing(rateLimited()).fetch)

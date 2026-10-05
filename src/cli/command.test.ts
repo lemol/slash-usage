@@ -4,8 +4,8 @@ import { DateTime, Effect, FileSystem } from "effect"
 import { TestClock } from "effect/testing"
 import type { Account, Snapshot } from "../domain/index.ts"
 import { makeAccountId, ReadError } from "../domain/index.ts"
-import statusline from "../usage/testing/claude-statusline.json"
 import { testCacheLayer, testLayer, type UsageFakes } from "../usage/testing.ts"
+import statusline from "../usage/testing/claude-statusline.json"
 import type { Usage } from "../usage/Usage.ts"
 import { observeStatusline, report } from "./command.ts"
 import { approvalHint } from "./format.ts"
@@ -39,6 +39,7 @@ const run = <A, E>(body: Effect.Effect<A, E, Usage>, fakes: UsageFakes) =>
     const directory = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped()
     const cache = testCacheLayer(directory)
     yield* TestClock.setTime(Date.parse(start))
+
     return yield* body.pipe(Effect.provide(testLayer(fakes)), Effect.provide(cache))
   }).pipe(
     Effect.provide(TestClock.layer()),
@@ -60,6 +61,7 @@ describe("Keychain approval", () => {
     id: makeAccountId("muse", "user@example.com"),
     sources: [{ _tag: "muse", configDir: "/home/fake/.config/muse" }],
   }
+
   const museFakes: UsageFakes = {
     accounts: [museAccount],
     read: (account, config) =>
@@ -135,6 +137,7 @@ describe("report", () => {
           _tag: string
           account: { id: string }
         }>
+
         expect(parsed.map((reading) => reading.account.id)).toEqual([
           "anthropic:org-1",
           "openai:acct-1",
@@ -174,6 +177,7 @@ describe("report", () => {
         read: (account) =>
           Effect.gen(function* () {
             calls++
+
             return snapshotAt(account, yield* DateTime.now)
           }),
       },
@@ -191,7 +195,8 @@ describe("report", () => {
         const parsed = JSON.parse(yield* report({ sources: true, json: true })) as Array<{
           source: { _tag: string }
         }>
-        expect(parsed.map((diagnosis) => diagnosis.source._tag).sort()).toEqual([
+
+        expect(parsed.map((diagnosis) => diagnosis.source._tag).toSorted()).toEqual([
           "claude-code",
           "codex",
         ])
@@ -226,6 +231,7 @@ describe("observeStatusline", () => {
       Effect.gen(function* () {
         const bad = yield* Effect.result(observeStatusline('{"hook_event_name":"Statusline"}'))
         expect(bad._tag).toBe("Failure")
+
         if (bad._tag === "Failure") expect(String(bad.failure)).toContain("statusline")
       }),
       fakes,
@@ -234,6 +240,7 @@ describe("observeStatusline", () => {
       Effect.gen(function* () {
         const lonely = yield* Effect.result(observeStatusline(JSON.stringify(statusline)))
         expect(lonely._tag).toBe("Failure")
+
         if (lonely._tag === "Failure") expect(String(lonely.failure)).toContain("no Claude account")
       }),
       { accounts: [codexAccount], read: fakes.read },

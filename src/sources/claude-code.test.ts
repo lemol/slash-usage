@@ -13,16 +13,17 @@ import {
 import { TestClock } from "effect/testing"
 import { Anthropic, AnthropicCredential } from "./anthropic.ts"
 import { discoverClaudeCode, Keychain, readClaudeCode } from "./claude-code.ts"
+import { type FakeResponse, fakeFiles, fakeHttp, fakeKeychain, fakeSecurity } from "./testing.ts"
 import changed from "./testing/claude-changed.json"
 import stored from "./testing/claude-credentials.json"
 import enterprise from "./testing/claude-enterprise.json"
 import max from "./testing/claude-max.json"
 import pro from "./testing/claude-pro.json"
 import profile from "./testing/claude-profile.json"
-import { type FakeResponse, fakeFiles, fakeHttp, fakeKeychain, fakeSecurity } from "./testing.ts"
 
 const raw = JSON.stringify(stored)
 const start = "2026-10-03T04:00:00Z"
+
 const run = <A, E>(
   body: Effect.Effect<A, E, Anthropic | Keychain | FileSystem.FileSystem | Path.Path>,
   options: {
@@ -35,8 +36,10 @@ const run = <A, E>(
   const http = fakeHttp(options.responses ?? [])
   const keychain = options.keychain ?? fakeKeychain(raw)
   const files = options.files ?? fakeFiles({})
+
   return Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse(start))
+
     return yield* body
   }).pipe(
     Effect.provide(Anthropic.layer.pipe(Layer.provide(http.layer))),
@@ -83,6 +86,7 @@ describe("Claude Code discovery", () => {
         discoverClaudeCode(explicit === undefined ? undefined : { configDir: explicit }),
         { keychain: fakeKeychain(), files, env: { CLAUDE_CONFIG_DIR: "/env/profile" } },
       )
+
       expect(login.source.configDir).toBe(directory)
       expect(files.reads).toEqual([`${directory}/.credentials.json`])
     }
@@ -98,6 +102,7 @@ describe("Claude Code discovery", () => {
       keychain: fakeKeychain(),
       files: fakeFiles({}, true),
     })
+
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
   })
 
@@ -108,6 +113,7 @@ describe("Claude Code discovery", () => {
         keychain: fakeKeychain(),
         files: fakeFiles({ "/home/fake/.claude/.credentials.json": text }),
       })
+
       expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
       expect(JSON.stringify(result)).not.toContain("REDACTED-bad-token")
     },
@@ -124,12 +130,14 @@ describe("Claude Code discovery", () => {
     const extra = JSON.stringify({
       claudeAiOauth: { ...stored.claudeAiOauth, accessToken: "REDACTED-extra-token" },
     })
+
     const keychain = fakeKeychain(raw)
     const files = fakeFiles({ "/extra/.credentials.json": extra })
     const login = await run(discoverClaudeCode({ configDir: "/extra", skipKeychain: true }), {
       keychain,
       files,
     })
+
     expect(login.source.configDir).toBe("/extra")
     expect(Redacted.value(login.credential.accessToken)).toBe("REDACTED-extra-token")
     expect(keychain.calls.count).toBe(0)
@@ -141,6 +149,7 @@ describe("Claude Code discovery", () => {
       Effect.result(discoverClaudeCode({ configDir: "/extra", skipKeychain: true })),
       { keychain, files: fakeFiles({}) },
     )
+
     expect(result).toMatchObject({
       _tag: "Failure",
       failure: { reason: "no-credential", detail: "Claude credential file is absent" },
@@ -156,11 +165,14 @@ describe("Keychain adapter", () => {
       Effect.provide(Keychain.layer.pipe(Layer.provide(security.layer))),
       Effect.runPromise,
     )
+
     if (process.platform !== "darwin") {
       expect(Option.isNone(value)).toBe(true)
       expect(security.commands).toEqual([])
+
       return
     }
+
     expect(Option.getOrUndefined(value)).toBe(raw)
     expect(security.commands).toHaveLength(1)
     expect(security.commands[0]).toMatchObject({
@@ -178,10 +190,13 @@ describe("Keychain adapter", () => {
       Effect.provide(Keychain.layer.pipe(Layer.provide(security.layer))),
       Effect.runPromise,
     )
+
     if (exit === 44) {
       expect(result._tag).toBe("Success")
+
       if (result._tag === "Success") expect(Option.isNone(result.success)).toBe(true)
     } else expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
+
     expect(JSON.stringify(result)).not.toContain("REDACTED-output")
     expect(security.released.count).toBe(1)
   })
@@ -197,10 +212,12 @@ describe("Claude Code source", () => {
       const maxCreds = JSON.stringify({
         claudeAiOauth: { ...stored.claudeAiOauth, rateLimitTier: tier },
       })
+
       const snapshot = await run(readClaudeCode(), {
         keychain: fakeKeychain(maxCreds),
         responses: [{ body: profile }, { body: max }],
       })
+
       expect(snapshot.account).toEqual({
         id: "anthropic:organization-placeholder",
         plan,
@@ -230,13 +247,16 @@ describe("Claude Code source", () => {
         rateLimitTier: tier,
       },
     })
+
     const account = await run(
       Effect.gen(function* () {
         const login = yield* discoverClaudeCode()
+
         return yield* (yield* Anthropic).resolve(login.credential, login.source)
       }),
       { keychain: fakeKeychain(tierOnlyCreds), responses: [{ body: profile }] },
     )
+
     expect(account.plan).toBe(plan)
   })
 
@@ -248,10 +268,12 @@ describe("Claude Code source", () => {
         rateLimitTier: "default_claude_ai",
       },
     })
+
     const snapshot = await run(readClaudeCode(), {
       keychain: fakeKeychain(proCreds),
       responses: [{ body: profile }, { body: pro }],
     })
+
     expect(snapshot.account).toEqual({
       id: "anthropic:organization-placeholder",
       plan: "pro",
@@ -277,18 +299,22 @@ describe("Claude Code source", () => {
     const credential = JSON.stringify({
       claudeAiOauth: { ...stored.claudeAiOauth, subscriptionType: "enterprise" },
     })
+
     const result = await run(Effect.result(readClaudeCode()), {
       keychain: fakeKeychain(credential),
       responses: [{ body: profile }, { body: enterprise }],
     })
+
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unsupported-plan" } })
     const account = await run(
       Effect.gen(function* () {
         const login = yield* discoverClaudeCode()
+
         return yield* (yield* Anthropic).resolve(login.credential, login.source)
       }),
       { keychain: fakeKeychain(credential), responses: [{ body: profile }] },
     )
+
     expect(account.plan).toBe("enterprise")
   })
 
@@ -301,13 +327,16 @@ describe("Claude Code source", () => {
       ...stored.claudeAiOauth,
       ...patch,
     })
+
     const source = { _tag: "claude-code", configDir: "/fake" } as const
     const result = await run(
       Effect.gen(function* () {
         const provider = yield* Anthropic
+
         return yield* Effect.result(provider.resolve(login, source))
       }).pipe(Effect.provide(Anthropic.layer.pipe(Layer.provide(http.layer)))),
     )
+
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason } })
     expect(http.requests).toEqual([])
   })
@@ -316,6 +345,7 @@ describe("Claude Code source", () => {
     const result = await run(Effect.result(readClaudeCode()), {
       responses: [{ body: profile }, { body: changed }],
     })
+
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
     expect(JSON.stringify(result)).toContain("utilization")
     expect(JSON.stringify(result)).not.toContain("REDACTED-unexpected-value")

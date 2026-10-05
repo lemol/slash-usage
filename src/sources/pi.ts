@@ -34,6 +34,7 @@ const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1({
   leafHook: (issue) => issue._tag,
   checkHook: () => "InvalidValue",
 })
+
 const safeFields = new Set([
   "anthropic",
   "openai-codex",
@@ -79,17 +80,20 @@ const piAnthropicScopes = [
  */
 export const discoverPi = Effect.fnUntraced(function* (options?: PiOptions) {
   const path = yield* Path.Path
+
   const configError = () =>
     new ReadError({
       reason: "unreachable",
       detail: "Pi agent directory could not be determined",
     })
+
   const configured =
     options?.agentDir === undefined
       ? yield* Config.option(Config.NonEmptyString("PI_CODING_AGENT_DIR")).pipe(
           Effect.mapError(configError),
         )
       : Option.some(options.agentDir)
+
   const agentDir = Option.isSome(configured)
     ? configured.value
     : path.join(
@@ -97,6 +101,7 @@ export const discoverPi = Effect.fnUntraced(function* (options?: PiOptions) {
         ".pi",
         "agent",
       )
+
   const source = { _tag: "pi", agentDir } as const
 
   const fs = yield* FileSystem.FileSystem
@@ -108,22 +113,26 @@ export const discoverPi = Effect.fnUntraced(function* (options?: PiOptions) {
           detail: "Pi auth.json is absent",
         })
       }
+
       return new ReadError({
         reason: "unreachable",
         detail: "Pi auth.json could not be read",
       })
     }),
   )
+
   const store = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(PiStore))(raw).pipe(
     Effect.mapError((error) => shapeError("Pi credential store", error)),
   )
 
   let anthropic: AnthropicCredential | undefined
   const rawAnthropic = store.anthropic
+
   if (rawAnthropic != null) {
     const entry = yield* Schema.decodeUnknownEffect(PiAnthropicEntry)(rawAnthropic).pipe(
       Effect.mapError((error) => shapeError("Pi anthropic login", error)),
     )
+
     anthropic = {
       accessToken: Redacted.make(entry.access),
       expiresAt: entry.expires,
@@ -133,10 +142,12 @@ export const discoverPi = Effect.fnUntraced(function* (options?: PiOptions) {
 
   let openai: OpenAICredential | undefined
   const rawOpenAI = store["openai-codex"]
+
   if (rawOpenAI != null) {
     const entry = yield* Schema.decodeUnknownEffect(PiOpenAICodexEntry)(rawOpenAI).pipe(
       Effect.mapError((error) => shapeError("Pi openai-codex login", error)),
     )
+
     openai = {
       accessToken: Redacted.make(entry.access),
       accountId: entry.accountId,
@@ -146,6 +157,7 @@ export const discoverPi = Effect.fnUntraced(function* (options?: PiOptions) {
   const unsupported = Object.keys(store).filter(
     (key) => key !== "anthropic" && key !== "openai-codex" && store[key] != null,
   )
+
   return {
     source,
     ...(anthropic !== undefined && { anthropic }),
@@ -162,8 +174,10 @@ export const readPiAnthropic = Effect.fnUntraced(function* (discovery: PiDiscove
       detail: "Pi store has no Anthropic login",
     })
   }
+
   const provider = yield* Anthropic
   const account = yield* provider.resolve(discovery.anthropic, discovery.source)
+
   return yield* provider.read(account, discovery.anthropic)
 })
 
@@ -175,8 +189,10 @@ export const readPiOpenAI = Effect.fnUntraced(function* (discovery: PiDiscovery)
       detail: "Pi store has no ChatGPT login",
     })
   }
+
   const provider = yield* OpenAI
   const account = yield* provider.resolve(discovery.openai, discovery.source)
+
   return yield* provider.read(account, discovery.openai)
 })
 
@@ -190,23 +206,31 @@ export const readPi = Effect.fnUntraced(function* (options?: PiOptions) {
   const discovery = yield* discoverPi(options)
   const snapshots: Snapshot[] = []
   const failures: ReadError[] = []
+
   if (discovery.anthropic !== undefined) {
     const result = yield* Effect.result(readPiAnthropic(discovery))
+
     if (result._tag === "Success") snapshots.push(result.success)
     else failures.push(result.failure)
   }
+
   if (discovery.openai !== undefined) {
     const result = yield* Effect.result(readPiOpenAI(discovery))
+
     if (result._tag === "Success") snapshots.push(result.success)
     else failures.push(result.failure)
   }
+
   const firstFailure = failures[0]
+
   if (snapshots.length === 0 && firstFailure !== undefined) return yield* firstFailure
+
   if (snapshots.length === 0) {
     return yield* new ReadError({
       reason: "no-credential",
       detail: "Pi store has no supported subscription login",
     })
   }
+
   return snapshots
 })

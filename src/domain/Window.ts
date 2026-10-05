@@ -21,8 +21,11 @@ const longestMonth = Duration.days(31)
 /** Names a window from its reported duration, never from the field that reported it. */
 export const classifySpan = (duration: Duration.Duration): Span => {
   if (Duration.equals(duration, fiveHours)) return "5h"
+
   if (Duration.equals(duration, week)) return "week"
+
   if (Duration.between(duration, { minimum: shortestMonth, maximum: longestMonth })) return "month"
+
   return duration
 }
 

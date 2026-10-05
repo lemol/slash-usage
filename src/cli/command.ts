@@ -17,7 +17,9 @@ const matches = (
   haystacks: ReadonlyArray<string | undefined>,
 ): boolean => {
   if (needle === undefined) return true
+
   const query = needle.toLowerCase()
+
   return haystacks.some((haystack) => haystack?.toLowerCase().includes(query) ?? false)
 }
 
@@ -50,6 +52,7 @@ const sourcesJson = (diagnoses: ReadonlyArray<SourceDiagnosis>): string =>
 export const report = Effect.fnUntraced(function* (options: ReportOptions) {
   const service = yield* Usage
   const allowKeychain = options.allowKeychain === true ? { allowKeychain: true } : {}
+
   if (options.sources === true) {
     const diagnoses = yield* service.sources(allowKeychain)
     const filtered = diagnoses.filter((diagnosis) =>
@@ -59,26 +62,34 @@ export const report = Effect.fnUntraced(function* (options: ReportOptions) {
         ...diagnosis.accounts.flatMap((account) => [account.id, account.name]),
       ]),
     )
+
     if (filtered.length === 0 && options.account !== undefined && options.json !== true) {
       return `No sources match "${options.account}".`
     }
+
     return options.json === true ? sourcesJson(filtered) : formatSources(filtered)
   }
+
   const readings = yield* service.all({
     ...(options.refresh === true && { refresh: true }),
     ...allowKeychain,
   })
+
   const filtered = readings.filter((reading) =>
     matches(options.account, [reading.account.id, reading.account.name]),
   )
+
   if (filtered.length === 0 && options.account !== undefined && options.json !== true) {
     return `No accounts match "${options.account}".`
   }
+
   if (options.json === true) return readingsJson(filtered)
+
   const text = formatTable(filtered, yield* DateTime.now)
   const awaiting = filtered.some(
     (reading) => reading._tag === "Unknown" && reading.reason === "needs-approval",
   )
+
   return awaiting ? `${text}\n\n${approvalHint}` : text
 })
 
@@ -94,14 +105,17 @@ export const observeStatusline = Effect.fnUntraced(function* (input: string) {
   const account = diagnoses
     .flatMap((diagnosis) => diagnosis.accounts)
     .find((candidate) => providerOf(candidate.id) === "anthropic")
+
   if (account === undefined) {
     return yield* Effect.fail("slash-usage: no Claude account found, nothing was recorded")
   }
+
   const snapshot = yield* fromClaudeStatusline(input, account).pipe(
     Effect.mapError(
       (error) => `slash-usage: not a Claude statusline input (${error.detail})` as const,
     ),
   )
+
   yield* service.observe(snapshot)
 })
 
@@ -165,9 +179,11 @@ const observe = Command.make(
           `slash-usage: unsupported observe source "${config.from}"` as const,
         )
       }
+
       if (process.stdin.isTTY === true) {
         return yield* userError("slash-usage: observe reads Claude statusline JSON from stdin")
       }
+
       yield* observeStatusline(yield* Effect.promise(() => Bun.stdin.text()))
     }).pipe(Effect.mapError(userError)),
 ).pipe(

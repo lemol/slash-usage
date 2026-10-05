@@ -50,21 +50,26 @@ const decodeStore = Effect.fnUntraced(function* (raw: string) {
   const store = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(TokenStore))(raw).pipe(
     Effect.mapError((error) => shapeError("Codex credential store", error)),
   )
+
   const tokens = store.tokens
+
   if (tokens == null) {
     return yield* new ReadError({
       reason: "no-credential",
       detail: "Codex store has no subscription login",
     })
   }
+
   const accessToken = tokens.access_token ?? tokens.accessToken
   const accountId = tokens.account_id ?? tokens.accountId
+
   if (!accessToken || !accountId) {
     return yield* new ReadError({
       reason: "no-credential",
       detail: "Codex store has no subscription login",
     })
   }
+
   return {
     accessToken: Redacted.make(accessToken),
     accountId,
@@ -74,18 +79,22 @@ const decodeStore = Effect.fnUntraced(function* (raw: string) {
 /** Resolves <home>/auth.json. Never writes the store or refreshes tokens. */
 export const discoverCodex = Effect.fnUntraced(function* (options?: CodexOptions) {
   const path = yield* Path.Path
+
   const configError = () =>
     new ReadError({
       reason: "unreachable",
       detail: "Codex home directory could not be determined",
     })
+
   const configured =
     options?.home === undefined
       ? yield* Config.option(Config.NonEmptyString("CODEX_HOME")).pipe(Effect.mapError(configError))
       : Option.some(options.home)
+
   const home = Option.isSome(configured)
     ? configured.value
     : path.join(yield* Config.NonEmptyString("HOME").pipe(Effect.mapError(configError)), ".codex")
+
   const source = { _tag: "codex", home } as const
 
   const fs = yield* FileSystem.FileSystem
@@ -98,13 +107,16 @@ export const discoverCodex = Effect.fnUntraced(function* (options?: CodexOptions
           detail: "Codex auth.json is absent",
         })
       }
+
       return new ReadError({
         reason: "unreachable",
         detail: "Codex auth.json could not be read",
       })
     }),
   )
+
   const credential = yield* decodeStore(raw)
+
   return { source, credential } satisfies CodexLogin
 })
 
@@ -136,7 +148,7 @@ export const readCodexCli = Effect.fnUntraced(function* (
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const binary = options?.codexBinary ?? "codex"
   const command = ChildProcess.make(binary, ["app-server"], {
-    env: { ...(options?.home ? { CODEX_HOME: options.home } : {}) },
+    env: options?.home ? { CODEX_HOME: options.home } : {},
     extendEnv: true,
   })
 
@@ -163,6 +175,7 @@ export const readCodexCli = Effect.fnUntraced(function* (
     )
 
     const encoder = new TextEncoder()
+
     const writeMessage = (msg: unknown) =>
       Queue.offer(stdinQueue, encoder.encode(`${JSON.stringify(msg)}\n`))
 
@@ -180,10 +193,14 @@ export const readCodexCli = Effect.fnUntraced(function* (
               ),
             ),
           )
+
           const trimmed = line.trim()
+
           if (!trimmed) continue
+
           try {
             const msg = JSON.parse(trimmed) as JsonRpcResponse
+
             if (msg.id === expectedId) {
               if (msg.error != null) {
                 return yield* new ReadError({
@@ -191,6 +208,7 @@ export const readCodexCli = Effect.fnUntraced(function* (
                   detail: "codex app-server error response",
                 })
               }
+
               return msg
             }
           } catch {
@@ -209,14 +227,19 @@ export const readCodexCli = Effect.fnUntraced(function* (
 
     const extractRawTarget = (res: unknown) => {
       if (!res || typeof res !== "object") return null
+
       const resObj = res as Record<string, unknown>
       const byId = resObj.rateLimitsByLimitId
       const target =
         (byId && typeof byId === "object" ? (byId as Record<string, unknown>).codex : undefined) ??
         resObj.rateLimits
+
       if (!target || typeof target !== "object") return null
+
       const targetObj = target as Record<string, unknown>
+
       if (targetObj.primary == null && targetObj.secondary == null) return null
+
       return {
         target: targetObj,
         planType:
@@ -287,6 +310,7 @@ export const readCodexCli = Effect.fnUntraced(function* (
     }
 
     const plan = decodedTarget.planType ?? planType ?? account.plan
+
     return {
       _tag: "Snapshot",
       account: {
@@ -335,6 +359,7 @@ export const readCodexFiles = Effect.fnUntraced(function* (
 
   const rolloutFiles = files.filter((f) => {
     const base = path.basename(f)
+
     return base.startsWith("rollout-") && base.endsWith(".jsonl")
   })
 
@@ -348,9 +373,12 @@ export const readCodexFiles = Effect.fnUntraced(function* (
     const filePath = path.join(sessionsDir, file)
     const content = yield* fs.readFileString(filePath).pipe(Effect.catch(() => Effect.succeed("")))
     const lines = content.split("\n")
+
     for (const line of lines) {
       const trimmed = line.trim()
+
       if (!trimmed) continue
+
       try {
         const parsed = JSON.parse(trimmed) as {
           type?: string
@@ -362,14 +390,23 @@ export const readCodexFiles = Effect.fnUntraced(function* (
             rate_limits?: unknown
           }
         }
+
         const payload = parsed.payload ?? parsed
+
         if (payload.type !== "token_count") continue
+
         const rateLimits = payload.rate_limits
+
         if (!rateLimits || typeof rateLimits !== "object") continue
+
         if ((rateLimits as Record<string, unknown>).limit_id !== "codex") continue
+
         const timestamp = parsed.timestamp ?? payload.timestamp
+
         if (!timestamp) continue
+
         const timeMs = DateTime.toEpochMillis(DateTime.makeUnsafe(timestamp))
+
         if (!newestEvent || timeMs > newestEvent.timeMs) {
           newestEvent = { timestamp, timeMs, rawRateLimits: rateLimits }
         }
@@ -390,6 +427,7 @@ export const readCodexFiles = Effect.fnUntraced(function* (
   const rate_limits = yield* Schema.decodeUnknownEffect(RolloutRateLimitsSchema)(
     rawRateLimits,
   ).pipe(Effect.mapError((error) => shapeError("Codex rollout rate limits", error)))
+
   const windows: Window[] = []
 
   if (rate_limits.primary) {
@@ -420,6 +458,7 @@ export const readCodexFiles = Effect.fnUntraced(function* (
   }
 
   const plan = rate_limits.plan_type ?? account.plan
+
   return {
     _tag: "Snapshot",
     account: {
@@ -444,18 +483,21 @@ export const readCodex = Effect.fnUntraced(function* (options?: CodexOptions) {
 
   // 1. Try CLI
   const cliResult = yield* Effect.result(readCodexCli(account, login.source, options))
+
   if (cliResult._tag === "Success") {
     return cliResult.success
   }
 
   // 2. Try Endpoint
   const endpointResult = yield* Effect.result(provider.read(account, login.credential))
+
   if (endpointResult._tag === "Success") {
     return endpointResult.success
   }
 
   // 3. Try Files
   const filesResult = yield* Effect.result(readCodexFiles(account, login.source))
+
   if (filesResult._tag === "Success") {
     return filesResult.success
   }

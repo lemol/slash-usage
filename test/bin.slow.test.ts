@@ -12,6 +12,7 @@ const bin = resolve(import.meta.dir, "..", "src", "cli", "bin.ts")
 // item either.
 const isolatedEnv = () => {
   const home = mkdtempSync(join(tmpdir(), "slash-usage-bin-"))
+
   return {
     home,
     env: {
@@ -28,6 +29,7 @@ const isolatedEnv = () => {
 
 const run = async (args: ReadonlyArray<string>, stdin?: string, seed?: (home: string) => void) => {
   const { home, env } = isolatedEnv()
+
   try {
     seed?.(home)
     const child = Bun.spawn([process.execPath, bin, ...args], {
@@ -36,11 +38,13 @@ const run = async (args: ReadonlyArray<string>, stdin?: string, seed?: (home: st
       stdin: stdin === undefined ? "ignore" : new Blob([stdin]).stream(),
       env,
     })
+
     const [code, stdout, stderr] = await Promise.all([
       child.exited,
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
     ])
+
     return { code, stdout, stderr }
   } finally {
     rmSync(home, { recursive: true, force: true })
@@ -73,6 +77,7 @@ describe("the slash-usage executable (slow tier)", () => {
       ["observe", "--from", "claude-statusline"],
       JSON.stringify(statusline),
     )
+
     expect(code).toBe(1)
     expect(stdout).toBe("")
     expect(stderr).toContain("no Claude account")
@@ -96,11 +101,13 @@ describe("the slash-usage executable (slow tier)", () => {
         }),
       )
     }
+
     const { code, stdout, stderr } = await run(
       ["observe", "--from", "claude-statusline"],
       JSON.stringify(statusline),
       seed,
     )
+
     expect(stderr).toBe("")
     expect(code).toBe(0)
     expect(stdout).toBe("")

@@ -143,6 +143,7 @@ export class CursorKeychain extends Context.Service<
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const read = Effect.gen(function* () {
         if (process.platform !== "darwin") return Option.none<string>()
+
         const handle = yield* spawner.spawn(
           ChildProcess.make(
             "/usr/bin/security",
@@ -150,14 +151,19 @@ export class CursorKeychain extends Context.Service<
             { stderr: "ignore" },
           ),
         )
+
         const output = yield* Stream.mkString(Stream.decodeText(handle.stdout))
         const exit = yield* handle.exitCode
+
         if (exit === 44) return Option.none<string>()
-        if (exit !== 0)
+
+        if (exit !== 0) {
           return yield* new ReadError({
             reason: "unreachable",
             detail: "Cursor Keychain item could not be read",
           })
+        }
+
         return Option.some(output)
       }).pipe(
         Effect.scoped,
@@ -170,6 +176,7 @@ export class CursorKeychain extends Context.Service<
             }),
         ),
       )
+
       return CursorKeychain.of({ read })
     }),
   )
@@ -202,13 +209,21 @@ const JwtPayload = Schema.Struct({ sub: Schema.NonEmptyString })
 /** Decodes the JWT `sub` locally. Any malformed token is absence, never an error. */
 const decodeCursorToken = (token: string): Option.Option<CursorCredential> => {
   const trimmed = token.trim()
+
   if (trimmed === "") return Option.none()
+
   const payload = trimmed.split(".")[1]
+
   if (payload === undefined) return Option.none()
+
   const text = Base64Url.decodeString(payload)
+
   if (text._tag === "Failure") return Option.none()
+
   const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(JwtPayload))(text.success)
+
   if (Option.isNone(decoded)) return Option.none()
+
   return Option.some({ sessionToken: Redacted.make(trimmed), sub: decoded.value.sub })
 }
 
@@ -222,6 +237,7 @@ const editorQuery = "SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessT
  */
 const readEditorCredential = Effect.fnUntraced(function* (userDir: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
   return yield* Effect.gen(function* () {
     const handle = yield* spawner.spawn(
       ChildProcess.make(
@@ -230,10 +246,14 @@ const readEditorCredential = Effect.fnUntraced(function* (userDir: string) {
         { stderr: "ignore" },
       ),
     )
+
     const output = yield* Stream.mkString(Stream.decodeText(handle.stdout))
     const exit = yield* handle.exitCode
+
     if (exit !== 0) return Option.none<CursorCredential>()
+
     const raw = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.String))(output.trim())
+
     return decodeCursorToken(Option.isSome(raw) ? raw.value : output)
   }).pipe(Effect.scoped, Effect.timeout("5 seconds"))
 })
@@ -249,9 +269,11 @@ export const discoverCursor = Effect.fnUntraced(function* (options?: CursorOptio
       reason: "unreachable",
       detail: "Cursor user directory could not be determined",
     })
+
   const userDir =
     options?.userDir ??
     defaultCursorUserDir(yield* Config.NonEmptyString("HOME").pipe(Effect.mapError(configError)))
+
   const source = { _tag: "cursor", userDir } as const
 
   const editorResult = yield* Effect.result(readEditorCredential(userDir))
@@ -268,8 +290,10 @@ export const discoverCursor = Effect.fnUntraced(function* (options?: CursorOptio
       ),
     ),
   )
+
   const cliOption =
     cliResult._tag === "Success" ? cliResult.success : Option.none<CursorCredential>()
+
   const cli = Option.getOrUndefined(cliOption)
 
   if (editor === undefined && cli === undefined) {
@@ -278,6 +302,7 @@ export const discoverCursor = Effect.fnUntraced(function* (options?: CursorOptio
       detail: "Cursor has no editor session or CLI token",
     })
   }
+
   return {
     source,
     ...(editor !== undefined && { editor }),
@@ -298,6 +323,7 @@ export const resolveCursor = (
 const seconds = Schema.decodeUnknownOption(
   Schema.NumberFromString.pipe(Schema.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0))),
 )
+
 const instant = Schema.decodeUnknownOption(Schema.DateTimeUtcFromString)
 const httpDate = Schema.decodeUnknownOption(
   Schema.String.check(
@@ -306,12 +332,14 @@ const httpDate = Schema.decodeUnknownOption(
     ),
   ),
 )
+
 const resetInstant = Schema.decodeUnknownOption(Schema.DateTimeUtcFromString)
 
 const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1({
   leafHook: (issue) => issue._tag,
   checkHook: () => "InvalidValue",
 })
+
 const safeFields = new Set([
   "billingCycleStart",
   "billingCycleEnd",
@@ -373,6 +401,7 @@ const shapeError = (where: string, error: Schema.SchemaError): ReadError =>
 /** The cookie user id is the JWT `sub` after its last `|`, else the whole `sub`. */
 const cookieUserId = (sub: string): string => {
   const index = sub.lastIndexOf("|")
+
   return index === -1 ? sub : sub.slice(index + 1)
 }
 
@@ -389,6 +418,7 @@ const getSummary = (
       HttpClientRequest.setHeader("Origin", "https://cursor.com"),
       HttpClientRequest.acceptJson,
     )
+
     const response = yield* client.execute(request).pipe(
       Effect.mapError(
         () =>
@@ -398,6 +428,7 @@ const getSummary = (
           }),
       ),
     )
+
     if (response.status === 429) {
       const raw = response.headers["retry-after"]?.trim()
       const now = yield* DateTime.now
@@ -413,30 +444,35 @@ const getSummary = (
                   ),
                 ),
             })
+
       return yield* new ReadError({
         reason: "rate-limited",
         detail: "Cursor usage-summary returned HTTP 429",
         ...(Option.isSome(delay) && { retryAfter: delay.value }),
       })
     }
+
     if (response.status === 401) {
       return yield* new ReadError({
         reason: "auth-expired",
         detail: "Cursor usage-summary rejected the token",
       })
     }
+
     if (response.status === 403) {
       return yield* new ReadError({
         reason: "unsupported-plan",
         detail: "Cursor usage-summary access is forbidden",
       })
     }
+
     if (response.status < 200 || response.status >= 300) {
       return yield* new ReadError({
         reason: "unreachable",
         detail: `Cursor usage-summary returned HTTP ${response.status}`,
       })
     }
+
     const json = yield* response.json.pipe(
       Effect.mapError(
         () =>
@@ -446,6 +482,7 @@ const getSummary = (
           }),
       ),
     )
+
     return yield* Schema.decodeUnknownEffect(CursorUsageSummary)(json).pipe(
       Effect.mapError((error) => shapeError("Cursor usage summary", error)),
     )
@@ -471,12 +508,18 @@ const getSand = (
       HttpClientRequest.setHeader("Origin", "https://cursor.com"),
       HttpClientRequest.acceptJson,
     )
+
     const request = yield* HttpClientRequest.bodyJson(base, {})
     const response = yield* client.execute(request)
+
     if (response.status < 200 || response.status >= 300) return Option.none<Window>()
+
     const body = yield* Schema.decodeUnknownEffect(CursorSandUsage)(yield* response.json)
+
     if (typeof body.usagePercent !== "number") return Option.none<Window>()
+
     const reset = resetInstant(body.nextResetTimestampUtc)
+
     return Option.some({
       span: "week",
       scope: "grok-bot",
@@ -496,6 +539,7 @@ const readWith = Effect.fnUntraced(function* (
   const body = yield* getSummary(client, credential)
   const resetsAt = Option.getOrUndefined(resetInstant(body.billingCycleEnd))
   const windows: Window[] = []
+
   const month = (scope: string | undefined, ratio: number) => {
     windows.push({
       span: "month",
@@ -504,13 +548,17 @@ const readWith = Effect.fnUntraced(function* (
       ...(resetsAt !== undefined && { resetsAt }),
     })
   }
+
   const plan = body.individualUsage?.plan
+
   if (plan?.autoPercentUsed !== undefined) {
     month("cursor-models", usedRatio(plan.autoPercentUsed, "percent"))
   }
+
   if (plan?.apiPercentUsed !== undefined) {
     month("other-models", usedRatio(plan.apiPercentUsed, "percent"))
   }
+
   if (plan?.autoPercentUsed === undefined && plan?.apiPercentUsed === undefined) {
     if (plan?.totalPercentUsed !== undefined) {
       month(undefined, usedRatio(plan.totalPercentUsed, "percent"))
@@ -522,7 +570,9 @@ const readWith = Effect.fnUntraced(function* (
       month(undefined, usedRatio(plan.used / plan.limit, "fraction"))
     }
   }
+
   const onDemand = body.individualUsage?.onDemand
+
   if (
     typeof onDemand?.used === "number" &&
     typeof onDemand?.limit === "number" &&
@@ -530,15 +580,20 @@ const readWith = Effect.fnUntraced(function* (
   ) {
     month("on-demand", usedRatio(onDemand.used / onDemand.limit, "fraction"))
   }
+
   const grok = yield* getSand(client, credential)
+
   if (Option.isSome(grok)) windows.push(grok.value)
+
   if (windows.length === 0) {
     return yield* new ReadError({
       reason: "unsupported-plan",
       detail: "Cursor usage reported no quota windows",
     })
   }
+
   const base = yield* resolveCursor(credential, source)
+
   return {
     _tag: "Snapshot",
     account: {
@@ -563,22 +618,33 @@ export const readCursor = Effect.fnUntraced(function* (options?: CursorOptions) 
   const discovery = yield* discoverCursor(options)
   const client = yield* HttpClient.HttpClient
   const candidates: CursorCredential[] = []
+
   if (discovery.editor !== undefined) candidates.push(discovery.editor)
+
   if (discovery.cli !== undefined) candidates.push(discovery.cli)
+
   let pending: ReadError | undefined
+
   for (const credential of candidates) {
     const outcome = yield* Effect.result(readWith(client, discovery.source, credential))
+
     if (outcome._tag === "Success") return outcome.success
+
     const last = candidates[candidates.length - 1]
+
     if (outcome.failure.reason === "auth-expired" && credential !== last) {
       pending = outcome.failure
       continue
     }
+
     return yield* outcome.failure
   }
-  return yield* pending ??
-    new ReadError({
-      reason: "no-credential",
-      detail: "Cursor has no editor session or CLI token",
-    })
+
+  return yield* (
+    pending ??
+      new ReadError({
+        reason: "no-credential",
+        detail: "Cursor has no editor session or CLI token",
+      })
+  )
 })
