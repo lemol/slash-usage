@@ -14,7 +14,13 @@ import {
   sourceKey,
 } from "../domain/index.ts"
 import { Anthropic, type AnthropicCredential } from "../sources/anthropic.ts"
-import { discoverAntigravity, readAntigravity, resolveAntigravity } from "../sources/antigravity.ts"
+import {
+  discoverAntigravity,
+  readAntigravityCli,
+  readAntigravityEndpoint,
+  resolveAntigravity,
+  type AntigravityDiscovery,
+} from "../sources/antigravity.ts"
 import { discoverClaudeCode, Keychain } from "../sources/claude-code.ts"
 import { discoverCodex, readCodexCli, readCodexFiles } from "../sources/codex.ts"
 import {
@@ -22,7 +28,6 @@ import {
   CursorKeychain,
   defaultCursorUserDir,
   discoverCursor,
-  readCursor,
   readCursorWith,
   resolveCursor,
 } from "../sources/cursor.ts"
@@ -232,6 +237,9 @@ interface CachedSource {
   readonly credential?: unknown
   readonly files: ReadonlyArray<FileTracker>
   readonly keychain?: KeychainTracker | undefined
+  readonly opencodeEnv?:
+    | { readonly authContent: string | undefined; readonly goKey: string | undefined }
+    | undefined
 }
 
 const defaultCredentialTtl = Duration.toMillis(Duration.minutes(5))
@@ -278,7 +286,11 @@ const isValid = (
     }
 
     if (cached.keychain !== undefined) {
-      if (allowKeychain === true && cached.keychain.allowKeychain !== true) {
+      if (
+        allowKeychain !== undefined &&
+        cached.keychain.allowKeychain !== undefined &&
+        allowKeychain !== cached.keychain.allowKeychain
+      ) {
         return false
       }
 
@@ -330,6 +342,26 @@ export const firstSuccess = <R>(
         new ReadError({ reason: "no-credential", detail: "Account has no source to read" })
     )
   })
+
+const readOpencodeEnv = Effect.gen(function* () {
+  const authContent = yield* Config.option(Config.NonEmptyString("OPENCODE_AUTH_CONTENT")).pipe(
+    Effect.orElseSucceed((): Option.Option<string> => Option.none()),
+  )
+
+  const goKey = yield* Config.option(Config.NonEmptyString("OPENCODE_GO_API_KEY")).pipe(
+    Effect.orElseSucceed((): Option.Option<string> => Option.none()),
+  )
+
+  return {
+    authContent: Option.getOrUndefined(authContent),
+    goKey: Option.getOrUndefined(goKey),
+  }
+})
+
+const sameOpencodeEnv = (
+  a: { readonly authContent: string | undefined; readonly goKey: string | undefined },
+  b: { readonly authContent: string | undefined; readonly goKey: string | undefined },
+): boolean => a.authContent === b.authContent && a.goKey === b.goKey
 
 export interface Credentials {
   readonly getOrDiagnoseClaudeCode: (
@@ -443,7 +475,9 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
         diagnosis,
         credential,
         files: [{ path: credPath, stat: credStat }],
-        keychain: skipKeychain ? undefined : { checkedAt: now },
+        keychain: skipKeychain
+          ? undefined
+          : { checkedAt: now, allowKeychain: config.allowKeychain },
       })
 
       return diagnosis
@@ -601,7 +635,15 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
         return cached.diagnosis
       }
 
-      const authPath = path.join(source.configDir, "auth.json")
+      const configuredAuthPath = yield* Config.option(Config.NonEmptyString("MUSE_AUTH_PATH")).pipe(
+        Effect.orElseSucceed((): Option.Option<string> => Option.none()),
+      )
+
+      const authPath =
+        configDir === undefined && Option.isSome(configuredAuthPath)
+          ? configuredAuthPath.value
+          : path.join(source.configDir, "auth.json")
+
       const authStat = yield* getFileStat(fs, authPath)
       const skipKeychain = configDir !== undefined && config.extraMuse.includes(configDir)
       const outcome = yield* Effect.result(
@@ -748,8 +790,10 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
         return cached.diagnosis
       }
 
-      const oauthPath = path.join(source.geminiDir, "oauth_credentials.json")
-      const oauthStat = yield* getFileStat(fs, oauthPath)
+      const tokenPath = path.join(source.geminiDir, "antigravity-cli", "antigravity-oauth-token")
+      const credsPath = path.join(source.geminiDir, "oauth_creds.json")
+      const tokenStat = yield* getFileStat(fs, tokenPath)
+      const credsStat = yield* getFileStat(fs, credsPath)
       const outcome = yield* Effect.result(
         discoverAntigravity(geminiDir === undefined ? undefined : { geminiDir }),
       )
@@ -777,7 +821,10 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
         source,
         diagnosis,
         credential,
-        files: [{ path: oauthPath, stat: oauthStat }],
+        files: [
+          { path: tokenPath, stat: tokenStat },
+          { path: credsPath, stat: credsStat },
+        ],
       })
 
       return diagnosis
@@ -800,11 +847,24 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
       const cached = cache.get(key)
 
       if (cached !== undefined && (yield* isValid(cached, fs, now, ttlMs))) {
-        return cached.diagnosis
+        const currentEnv = yield* readOpencodeEnv
+
+        if (cached.opencodeEnv !== undefined && sameOpencodeEnv(cached.opencodeEnv, currentEnv)) {
+          return cached.diagnosis
+        }
+
+        if (
+          cached.opencodeEnv === undefined &&
+          currentEnv.authContent === undefined &&
+          currentEnv.goKey === undefined
+        ) {
+          return cached.diagnosis
+        }
       }
 
       const authPath = path.join(source.dataDir, "auth.json")
       const authStat = yield* getFileStat(fs, authPath)
+      const currentEnv = yield* readOpencodeEnv
       const outcome = yield* Effect.result(
         discoverOpenCode(dataDir === undefined ? undefined : { dataDir }),
       )
@@ -820,6 +880,7 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
           source,
           diagnosis,
           files: [{ path: authPath, stat: authStat }],
+          opencodeEnv: currentEnv,
         })
 
         return diagnosis
@@ -868,6 +929,7 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
         diagnosis,
         credential: discovery,
         files: [{ path: authPath, stat: authStat }],
+        opencodeEnv: currentEnv,
       })
 
       return diagnosis
@@ -880,8 +942,36 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
     providers: Providers,
   ): Effect.Effect<Snapshot, ReadError, LiveEnv> =>
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
       const key = sourceKey(source)
-      const cached = cache.get(key)
+      const now = DateTime.toEpochMillis(yield* DateTime.now)
+      let cached = cache.get(key)
+
+      if (cached !== undefined) {
+        const allowKeychain =
+          source._tag === "muse" || source._tag === "claude-code" ? config.allowKeychain : undefined
+
+        const valid = yield* isValid(cached, fs, now, ttlMs, allowKeychain)
+
+        if (!valid) {
+          cache.delete(key)
+          cached = undefined
+        } else if (source._tag === "opencode") {
+          const currentEnv = yield* readOpencodeEnv
+          const kept = cached.opencodeEnv
+
+          const envValid =
+            kept !== undefined
+              ? sameOpencodeEnv(kept, currentEnv)
+              : currentEnv.authContent === undefined && currentEnv.goKey === undefined
+
+          if (!envValid) {
+            cache.delete(key)
+            cached = undefined
+          }
+        }
+      }
+
       const attempts: Array<Effect.Effect<Snapshot, ReadError, LiveEnv>> = []
 
       switch (source._tag) {
@@ -902,11 +992,54 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
             attempts.push(Effect.fail(cached.diagnosis.failures[0]))
           } else {
             attempts.push(
-              discoverClaudeCode({
-                configDir: source.configDir,
-                skipKeychain: config.extraClaudeCode.includes(source.configDir),
+              Effect.gen(function* () {
+                const path = yield* Path.Path
+                const credPath = path.join(source.configDir, ".credentials.json")
+                const credStat = yield* getFileStat(fs, credPath)
+                const skipKeychain = config.extraClaudeCode.includes(source.configDir)
+                const at = DateTime.toEpochMillis(yield* DateTime.now)
+                const outcome = yield* Effect.result(
+                  discoverClaudeCode({
+                    configDir: source.configDir,
+                    skipKeychain,
+                  }),
+                )
+
+                if (outcome._tag === "Failure") {
+                  cache.set(key, {
+                    source,
+                    diagnosis: {
+                      source,
+                      accounts: [],
+                      failures: [outcome.failure],
+                      unsupported: [],
+                    },
+                    files: [{ path: credPath, stat: credStat }],
+                    keychain: skipKeychain
+                      ? undefined
+                      : { checkedAt: at, allowKeychain: config.allowKeychain },
+                  })
+
+                  return yield* outcome.failure
+                }
+
+                cache.set(key, {
+                  source,
+                  diagnosis: cached?.diagnosis ?? {
+                    source,
+                    accounts: [],
+                    failures: [],
+                    unsupported: [],
+                  },
+                  credential: outcome.success.credential,
+                  files: [{ path: credPath, stat: credStat }],
+                  keychain: skipKeychain
+                    ? undefined
+                    : { checkedAt: at, allowKeychain: config.allowKeychain },
+                })
+
+                return yield* providers.anthropic.read(account, outcome.success.credential)
               }).pipe(
-                Effect.flatMap(({ credential }) => providers.anthropic.read(account, credential)),
                 Effect.tapError((error) =>
                   error.reason === "auth-expired" ? drop(source) : Effect.void,
                 ),
@@ -935,8 +1068,41 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
             attempts.push(Effect.fail(cached.diagnosis.failures[0]))
           } else {
             attempts.push(
-              discoverCodex({ home: source.home }).pipe(
-                Effect.flatMap(({ credential }) => providers.openai.read(account, credential)),
+              Effect.gen(function* () {
+                const path = yield* Path.Path
+                const authPath = path.join(source.home, "auth.json")
+                const authStat = yield* getFileStat(fs, authPath)
+                const outcome = yield* Effect.result(discoverCodex({ home: source.home }))
+
+                if (outcome._tag === "Failure") {
+                  cache.set(key, {
+                    source,
+                    diagnosis: {
+                      source,
+                      accounts: [],
+                      failures: [outcome.failure],
+                      unsupported: [],
+                    },
+                    files: [{ path: authPath, stat: authStat }],
+                  })
+
+                  return yield* outcome.failure
+                }
+
+                cache.set(key, {
+                  source,
+                  diagnosis: cached?.diagnosis ?? {
+                    source,
+                    accounts: [],
+                    failures: [],
+                    unsupported: [],
+                  },
+                  credential: outcome.success.credential,
+                  files: [{ path: authPath, stat: authStat }],
+                })
+
+                return yield* providers.openai.read(account, outcome.success.credential)
+              }).pipe(
                 Effect.tapError((error) =>
                   error.reason === "auth-expired" ? drop(source) : Effect.void,
                 ),
@@ -953,7 +1119,44 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
 
           attempts.push(
             Effect.gen(function* () {
-              const discovery = disc ?? (yield* discoverPi({ agentDir: source.agentDir }))
+              let discovery = disc
+
+              if (discovery === undefined) {
+                const path = yield* Path.Path
+                const authPath = path.join(source.agentDir, "auth.json")
+                const authStat = yield* getFileStat(fs, authPath)
+                const outcome = yield* Effect.result(discoverPi({ agentDir: source.agentDir }))
+
+                if (outcome._tag === "Failure") {
+                  cache.set(key, {
+                    source,
+                    diagnosis: {
+                      source,
+                      accounts: [],
+                      failures: [outcome.failure],
+                      unsupported: [],
+                    },
+                    files: [{ path: authPath, stat: authStat }],
+                  })
+
+                  return yield* outcome.failure
+                }
+
+                discovery = outcome.success
+
+                cache.set(key, {
+                  source,
+                  diagnosis: cached?.diagnosis ?? {
+                    source,
+                    accounts: [],
+                    failures: [],
+                    unsupported: [],
+                  },
+                  credential: discovery,
+                  files: [{ path: authPath, stat: authStat }],
+                })
+              }
+
               const ways: Array<Effect.Effect<Snapshot, ReadError, LiveEnv>> = []
 
               if (provider === "anthropic" && discovery.anthropic !== undefined) {
@@ -1009,14 +1212,67 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
             attempts.push(Effect.fail(cached.diagnosis.failures[0]))
           } else {
             attempts.push(
-              discoverMuse({
-                configDir: source.configDir,
-                skipKeychain: config.extraMuse.includes(source.configDir),
-                allowKeychain: config.allowKeychain,
+              Effect.gen(function* () {
+                const path = yield* Path.Path
+                const configuredAuthPath = yield* Config.option(
+                  Config.NonEmptyString("MUSE_AUTH_PATH"),
+                ).pipe(Effect.orElseSucceed((): Option.Option<string> => Option.none()))
+
+                const authPath =
+                  Option.isSome(configuredAuthPath) &&
+                  path.dirname(configuredAuthPath.value) === source.configDir
+                    ? configuredAuthPath.value
+                    : path.join(source.configDir, "auth.json")
+
+                const authStat = yield* getFileStat(fs, authPath)
+                const skipKeychain = config.extraMuse.includes(source.configDir)
+                const at = DateTime.toEpochMillis(yield* DateTime.now)
+                const outcome = yield* Effect.result(
+                  discoverMuse({
+                    configDir: source.configDir,
+                    skipKeychain,
+                    allowKeychain: config.allowKeychain,
+                  }),
+                )
+
+                if (outcome._tag === "Failure") {
+                  cache.set(key, {
+                    source,
+                    diagnosis: {
+                      source,
+                      accounts: [],
+                      failures: [outcome.failure],
+                      unsupported: [],
+                    },
+                    files: [{ path: authPath, stat: authStat }],
+                    keychain: skipKeychain
+                      ? undefined
+                      : { checkedAt: at, allowKeychain: config.allowKeychain },
+                  })
+
+                  return yield* outcome.failure
+                }
+
+                cache.set(key, {
+                  source,
+                  diagnosis: cached?.diagnosis ?? {
+                    source,
+                    accounts: [],
+                    failures: [],
+                    unsupported: [],
+                  },
+                  credential: outcome.success.credential,
+                  files: [{ path: authPath, stat: authStat }],
+                  keychain: skipKeychain
+                    ? undefined
+                    : { checkedAt: at, allowKeychain: config.allowKeychain },
+                })
+
+                return yield* providers.muse.read(
+                  outcome.success.credential,
+                  outcome.success.source,
+                )
               }).pipe(
-                Effect.flatMap(({ credential, source: museSource }) =>
-                  providers.muse.read(credential, museSource),
-                ),
                 Effect.tapError((error) =>
                   error.reason === "auth-expired" ? drop(source) : Effect.void,
                 ),
@@ -1041,7 +1297,44 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
             attempts.push(Effect.fail(cached.diagnosis.failures[0]))
           } else {
             attempts.push(
-              readCursor({ userDir: source.userDir }).pipe(
+              Effect.gen(function* () {
+                const path = yield* Path.Path
+                const dbPath = path.join(source.userDir, "globalStorage", "state.vscdb")
+                const dbStat = yield* getFileStat(fs, dbPath)
+                const at = DateTime.toEpochMillis(yield* DateTime.now)
+                const outcome = yield* Effect.result(discoverCursor({ userDir: source.userDir }))
+
+                if (outcome._tag === "Failure") {
+                  cache.set(key, {
+                    source,
+                    diagnosis: {
+                      source,
+                      accounts: [],
+                      failures: [outcome.failure],
+                      unsupported: [],
+                    },
+                    files: [{ path: dbPath, stat: dbStat }],
+                    keychain: { checkedAt: at },
+                  })
+
+                  return yield* outcome.failure
+                }
+
+                cache.set(key, {
+                  source,
+                  diagnosis: cached?.diagnosis ?? {
+                    source,
+                    accounts: [],
+                    failures: [],
+                    unsupported: [],
+                  },
+                  credential: outcome.success,
+                  files: [{ path: dbPath, stat: dbStat }],
+                  keychain: { checkedAt: at },
+                })
+
+                return yield* readCursorWith(outcome.success)
+              }).pipe(
                 Effect.tapError((error) =>
                   error.reason === "auth-expired" ? drop(source) : Effect.void,
                 ),
@@ -1052,8 +1345,77 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
           break
         }
         case "antigravity": {
+          const discovery = cached?.credential as AntigravityDiscovery | undefined
+
           attempts.push(
-            readAntigravity({ geminiDir: source.geminiDir }).pipe(
+            Effect.gen(function* () {
+              let current = discovery
+
+              if (current === undefined) {
+                const path = yield* Path.Path
+                const tokenPath = path.join(
+                  source.geminiDir,
+                  "antigravity-cli",
+                  "antigravity-oauth-token",
+                )
+
+                const credsPath = path.join(source.geminiDir, "oauth_creds.json")
+                const tokenStat = yield* getFileStat(fs, tokenPath)
+                const credsStat = yield* getFileStat(fs, credsPath)
+                const outcome = yield* Effect.result(
+                  discoverAntigravity({ geminiDir: source.geminiDir }),
+                )
+
+                if (outcome._tag === "Failure") {
+                  cache.set(key, {
+                    source,
+                    diagnosis: {
+                      source,
+                      accounts: [],
+                      failures: [outcome.failure],
+                      unsupported: [],
+                    },
+                    files: [
+                      { path: tokenPath, stat: tokenStat },
+                      { path: credsPath, stat: credsStat },
+                    ],
+                  })
+
+                  return yield* outcome.failure
+                }
+
+                current = outcome.success
+
+                cache.set(key, {
+                  source,
+                  diagnosis: cached?.diagnosis ?? {
+                    source,
+                    accounts: [],
+                    failures: [],
+                    unsupported: [],
+                  },
+                  credential: current,
+                  files: [
+                    { path: tokenPath, stat: tokenStat },
+                    { path: credsPath, stat: credsStat },
+                  ],
+                })
+              }
+
+              const cli = yield* Effect.result(readAntigravityCli(current))
+
+              if (cli._tag === "Success") return cli.success
+
+              if (current.fallbackToken !== undefined) {
+                return yield* readAntigravityEndpoint(current, current.fallbackToken).pipe(
+                  Effect.tapError((error) =>
+                    error.reason === "auth-expired" ? drop(source) : Effect.void,
+                  ),
+                )
+              }
+
+              return yield* Effect.fail(cli.failure)
+            }).pipe(
               Effect.tapError((error) =>
                 error.reason === "auth-expired" ? drop(source) : Effect.void,
               ),
@@ -1067,7 +1429,47 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
 
           attempts.push(
             Effect.gen(function* () {
-              const discovery = disc ?? (yield* discoverOpenCode({ dataDir: source.dataDir }))
+              let discovery = disc
+
+              if (discovery === undefined) {
+                const path = yield* Path.Path
+                const authPath = path.join(source.dataDir, "auth.json")
+                const authStat = yield* getFileStat(fs, authPath)
+                const env = yield* readOpencodeEnv
+                const outcome = yield* Effect.result(discoverOpenCode({ dataDir: source.dataDir }))
+
+                if (outcome._tag === "Failure") {
+                  cache.set(key, {
+                    source,
+                    diagnosis: {
+                      source,
+                      accounts: [],
+                      failures: [outcome.failure],
+                      unsupported: [],
+                    },
+                    files: [{ path: authPath, stat: authStat }],
+                    opencodeEnv: env,
+                  })
+
+                  return yield* outcome.failure
+                }
+
+                discovery = outcome.success
+
+                cache.set(key, {
+                  source,
+                  diagnosis: cached?.diagnosis ?? {
+                    source,
+                    accounts: [],
+                    failures: [],
+                    unsupported: [],
+                  },
+                  credential: discovery,
+                  files: [{ path: authPath, stat: authStat }],
+                  opencodeEnv: env,
+                })
+              }
+
               const ways: Array<Effect.Effect<Snapshot, ReadError, LiveEnv>> = []
 
               if (provider === "opencode" && discovery.go !== undefined) {

@@ -10,8 +10,9 @@ parsers. The only module that wires `sources`, `cache` and `config` together.
   environment, defaulting to the process environment). `all` discovers
   accounts (default locations plus the config's extras), merges them by
   `AccountId`, applies config names and hidden flags, and reads each through
-  the cache. `snapshot` re-discovers the account's own sources, so a fetch
-  always uses current credentials, read-only. `observe` records a passive
+  the cache. `snapshot` reuses kept credentials while valid (file stat or
+  bounded Keychain TTL), otherwise re-discovers the account's own sources,
+  read-only. `observe` records a passive
   snapshot. A source without a usable login is skipped here;
   `slash-usage --sources` (task 08) reports those.
 - `passive.ts`: `fromClaudeRateLimitEvent` (stream-json, utilisation 0–1)

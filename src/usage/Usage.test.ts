@@ -579,6 +579,40 @@ describe("live wiring", () => {
           },
         ])
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("dropping allowKeychain stops reusing the Keychain credential", () =>
+      Effect.gen(function* () {
+        // Three responses: a leaked Keychain read on the second call would
+        // find one and come back fresh; without the leak it stays stale.
+        const muse = fakeHttp([{ body: museKey }, { body: museKey }, { body: museKey }])
+        const { usage, provider } = yield* live({
+          files: museAuth,
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+          muse: muse.layer,
+          museKeychain,
+        })
+
+        yield* Effect.gen(function* () {
+          const service = yield* Usage
+
+          const allowed = yield* service.all({ refresh: true, allowKeychain: true })
+          expect(allowed.filter((reading) => reading.account.id.startsWith("muse:"))).toMatchObject(
+            [{ _tag: "Snapshot", account: { id: museId } }],
+          )
+          // One request diagnoses the Keychain login, one reads it.
+          expect(muse.requests).toHaveLength(2)
+
+          const readings = yield* service.all({ refresh: true })
+
+          // The live read without allowKeychain fails needs-approval, so the
+          // cache serves the previous snapshot as stale instead of re-reading.
+          expect(
+            readings.filter((reading) => reading.account.id.startsWith("muse:")),
+          ).toMatchObject([{ _tag: "Snapshot", stale: true }])
+          expect(muse.requests).toHaveLength(2)
+        }).pipe(Effect.provide(usage), Effect.provide(provider))
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
   })
 
   describe("pi provider isolation", () => {
@@ -1120,6 +1154,49 @@ describe("live wiring", () => {
         )
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
 
+    test("two all() calls with allowKeychain reuse the claude-code Keychain credential", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped()
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const { securityCalls, layer: spawnerLayer } = makeCountingSpawner({
+          "Claude Code-credentials": JSON.stringify(stored),
+        })
+
+        const http = fakeHttp([{ body: profile }, { body: max }, { body: profile }, { body: max }])
+
+        const usage = Usage.live().pipe(
+          Layer.provide(Cache.layer({ directory: cache }).pipe(Layer.provide(fakeProcesses(100)))),
+          Layer.provide(Anthropic.layer.pipe(Layer.provide(http.layer))),
+          Layer.provide(OpenAI.layer.pipe(Layer.provide(http.layer))),
+          Layer.provide(Muse.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(spawnerLayer),
+          Layer.provide(http.layer),
+          Layer.provide(Path.layer),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+          Layer.provide(BunServices.layer),
+        )
+
+        yield* Effect.gen(function* () {
+          const service = yield* Usage
+
+          yield* service.all({ allowKeychain: true })
+
+          expect(securityCalls.filter((c) => c.service === "Claude Code-credentials").length).toBe(
+            1,
+          )
+
+          yield* service.all({ allowKeychain: true })
+
+          expect(securityCalls.filter((c) => c.service === "Claude Code-credentials").length).toBe(
+            1,
+          )
+        }).pipe(
+          Effect.provide(usage),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+        )
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
     test("a 401 on a reading drops that source's credential, and the next all() rediscovers it", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -1239,6 +1316,52 @@ describe("live wiring", () => {
         )
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
 
+    test("editing Antigravity credential files updates the next all() account", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped()
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const gemini = `${home}/.gemini`
+        yield* fs.makeDirectory(`${gemini}/antigravity-cli`, { recursive: true })
+        const jwt = (sub: string) =>
+          `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.sig`
+
+        const tokenPath = `${gemini}/antigravity-cli/antigravity-oauth-token`
+        yield* fs.writeFileString(tokenPath, JSON.stringify({ id_token: jwt("sub-one") }))
+
+        const usage = Usage.layer().pipe(
+          Layer.provide(Cache.layer({ directory: cache })),
+          Layer.provide(Anthropic.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(OpenAI.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(Muse.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(fakeKeychain().layer),
+          Layer.provide(fakeMuseKeychain().layer),
+          Layer.provide(fakeCursorKeychain().layer),
+          Layer.provide(fakeHttp([]).layer),
+          Layer.provide(fakeProcesses(100)),
+          Layer.provide(Path.layer),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+          Layer.provide(makeCountingSpawner({}).layer),
+          Layer.provide(BunServices.layer),
+        )
+
+        yield* Effect.gen(function* () {
+          const service = yield* Usage
+          const first = yield* service.all()
+          expect(first.some((reading) => reading.account.id === "google-antigravity:sub-one")).toBe(
+            true,
+          )
+          yield* fs.writeFileString(tokenPath, JSON.stringify({ id_token: jwt("sub-two-longer") }))
+          const second = yield* service.all()
+          expect(
+            second.some((reading) => reading.account.id === "google-antigravity:sub-two-longer"),
+          ).toBe(true)
+        }).pipe(
+          Effect.provide(usage),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+        )
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
     test("editing a credential file is seen on the next all()", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -1297,6 +1420,69 @@ describe("live wiring", () => {
           const second = yield* service.all()
           const codexReading2 = second.find((r) => r.account.id.startsWith("openai:"))
           expect(codexReading2?.account.id).toBe("openai:org-second")
+        }).pipe(
+          Effect.provide(usage),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+        )
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("snapshot with refresh uses current credentials after a file edit", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped()
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const codexDir = `${home}/.codex`
+        const authFile = `${codexDir}/auth.json`
+        yield* fs.makeDirectory(codexDir, { recursive: true })
+        yield* fs.writeFileString(
+          authFile,
+          JSON.stringify({
+            tokens: {
+              access_token: "token-1",
+              account_id: "org-first",
+            },
+          }),
+        )
+
+        const openai = fakeHttp([{ body: openaiUsage }, { body: openaiUsage }])
+
+        const usage = Usage.layer().pipe(
+          Layer.provide(Cache.layer({ directory: cache })),
+          Layer.provide(Anthropic.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(OpenAI.layer.pipe(Layer.provide(openai.layer))),
+          Layer.provide(Muse.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(fakeKeychain().layer),
+          Layer.provide(fakeMuseKeychain().layer),
+          Layer.provide(fakeCursorKeychain().layer),
+          Layer.provide(fakeHttp([]).layer),
+          Layer.provide(fakeProcesses(100)),
+          Layer.provide(Path.layer),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+          Layer.provide(BunServices.layer),
+        )
+
+        yield* Effect.gen(function* () {
+          const service = yield* Usage
+          const account: Account = {
+            id: makeAccountId("openai", "org-first"),
+            sources: [{ _tag: "codex", home: codexDir }],
+          }
+
+          yield* service.snapshot(account)
+          expect(openai.requests[0]?.headers["chatgpt-account-id"]).toBe("org-first")
+
+          yield* fs.writeFileString(
+            authFile,
+            JSON.stringify({
+              tokens: {
+                access_token: "token-2-much-longer",
+                account_id: "org-second",
+              },
+            }),
+          )
+
+          yield* service.snapshot(account, { refresh: true })
+          expect(openai.requests[1]?.headers["chatgpt-account-id"]).toBe("org-second")
         }).pipe(
           Effect.provide(usage),
           Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
