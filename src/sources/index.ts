@@ -35,6 +35,7 @@ export {
   defaultCursorUserDir,
   discoverCursor,
   readCursor,
+  readCursorWith,
   resolveCursor,
 } from "./cursor.ts"
 export {

@@ -607,15 +607,8 @@ const readWith = Effect.fnUntraced(function* (
   } satisfies Snapshot
 })
 
-/**
- * Reads monthly pools for one logged-in Cursor account. The editor session is
- * tried first; only an expired token (`auth-expired`) falls through to the CLI
- * token, whose identity then defines the account. Cursor bills monthly, so
- * each pool is a `month` window resetting at the billing-cycle end; the Grok
- * Bot weekly lane never fails the monthly bars.
- */
-export const readCursor = Effect.fnUntraced(function* (options?: CursorOptions) {
-  const discovery = yield* discoverCursor(options)
+/** Reads monthly pools given an already-discovered Cursor login. */
+export const readCursorWith = Effect.fnUntraced(function* (discovery: CursorDiscovery) {
   const client = yield* HttpClient.HttpClient
   const candidates: CursorCredential[] = []
 
@@ -647,4 +640,17 @@ export const readCursor = Effect.fnUntraced(function* (options?: CursorOptions) 
         detail: "Cursor has no editor session or CLI token",
       })
   )
+})
+
+/**
+ * Reads monthly pools for one logged-in Cursor account. The editor session is
+ * tried first; only an expired token (`auth-expired`) falls through to the CLI
+ * token, whose identity then defines the account. Cursor bills monthly, so
+ * each pool is a `month` window resetting at the billing-cycle end; the Grok
+ * Bot weekly lane never fails the monthly bars.
+ */
+export const readCursor = Effect.fnUntraced(function* (options?: CursorOptions) {
+  const discovery = yield* discoverCursor(options)
+
+  return yield* readCursorWith(discovery)
 })

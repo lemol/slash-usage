@@ -31,7 +31,7 @@ export const Source = Schema.Union([
 ]).pipe(Schema.toTaggedUnion("_tag"))
 export type Source = typeof Source.Type
 
-const sourceKey = (source: Source): string => {
+export const sourceKey = (source: Source): string => {
   switch (source._tag) {
     case "claude-code":
       return `claude-code:${source.configDir}`

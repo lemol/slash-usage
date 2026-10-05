@@ -1,7 +1,18 @@
 import { describe, expect, test } from "bun:test"
 import { BunServices } from "@effect/platform-bun"
-import { ConfigProvider, DateTime, Duration, Effect, FileSystem, Layer, Path } from "effect"
+import {
+  ConfigProvider,
+  DateTime,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Sink,
+  Stream,
+} from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
+import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 import { Cache, type ReadOptions } from "../cache/index.ts"
 import { fakeProcesses } from "../cache/testing.ts"
@@ -860,8 +871,8 @@ describe("live wiring", () => {
       )
 
       expect(http.requests).toHaveLength(2)
-      // Discovery reads the Keychain once, and the fetch re-discovers the credential.
-      expect(keychain.calls.count).toBe(2)
+      // Discovered credential is kept and reused for the fetch.
+      expect(keychain.calls.count).toBe(1)
       expect(readings).toHaveLength(1)
       const [reading] = readings
       expect(reading).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
@@ -953,6 +964,343 @@ describe("live wiring", () => {
           "antigravity",
           "opencode",
         ])
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+  })
+
+  describe("credential reuse", () => {
+    const makeCountingSpawner = (keychainItems: Record<string, string>) => {
+      const securityCalls: Array<{ service: string; writeToken: boolean }> = []
+      const spawner = ChildProcessSpawner.make((command) => {
+        if (command._tag === "StandardCommand" && command.command === "/usr/bin/security") {
+          const serviceIndex = command.args.indexOf("-s")
+          const service = serviceIndex >= 0 ? (command.args[serviceIndex + 1] ?? "") : ""
+          const writeToken = command.args.includes("-w")
+          securityCalls.push({ service, writeToken })
+          const val = keychainItems[service]
+
+          if (val !== undefined) {
+            const stdout = writeToken
+              ? Stream.fromIterable([new TextEncoder().encode(val)])
+              : Stream.empty
+
+            return Effect.succeed(
+              ChildProcessSpawner.makeHandle({
+                pid: ChildProcessSpawner.ProcessId(1),
+                exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+                isRunning: Effect.succeed(false),
+                kill: () => Effect.void,
+                stdin: Sink.drain,
+                stdout,
+                stderr: Stream.empty,
+                all: stdout,
+                getInputFd: () => Sink.drain,
+                getOutputFd: () => Stream.empty,
+                unref: Effect.succeed(Effect.void),
+              }),
+            )
+          }
+
+          return Effect.succeed(
+            ChildProcessSpawner.makeHandle({
+              pid: ChildProcessSpawner.ProcessId(1),
+              exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(44)),
+              isRunning: Effect.succeed(false),
+              kill: () => Effect.void,
+              stdin: Sink.drain,
+              stdout: Stream.empty,
+              stderr: Stream.empty,
+              all: Stream.empty,
+              getInputFd: () => Sink.drain,
+              getOutputFd: () => Stream.empty,
+              unref: Effect.succeed(Effect.void),
+            }),
+          )
+        }
+
+        return Effect.succeed(
+          ChildProcessSpawner.makeHandle({
+            pid: ChildProcessSpawner.ProcessId(1),
+            exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(1)),
+            isRunning: Effect.succeed(false),
+            kill: () => Effect.void,
+            stdin: Sink.drain,
+            stdout: Stream.empty,
+            stderr: Stream.empty,
+            all: Stream.empty,
+            getInputFd: () => Sink.drain,
+            getOutputFd: () => Stream.empty,
+            unref: Effect.succeed(Effect.void),
+          }),
+        )
+      })
+
+      return {
+        securityCalls,
+        layer: Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      }
+    }
+
+    test("two all() calls within the bound spawn security once per Keychain-backed source", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped()
+        const cache = yield* fs.makeTempDirectoryScoped()
+        yield* fs.makeDirectory(`${home}/.config/muse`, { recursive: true })
+        yield* fs.writeFileString(
+          `${home}/.config/muse/auth.json`,
+          JSON.stringify({
+            providers: {
+              meta: { mechanism: "oauth", storage: "keychain", user_email: "muse@example.com" },
+            },
+          }),
+        )
+        const { securityCalls, layer: spawnerLayer } = makeCountingSpawner({
+          "Claude Code-credentials": JSON.stringify(stored),
+          "cursor-access-token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJjdXJzb3ItdXNlci0xMjMifQ.sig",
+          "ai.meta.dev.credentials": JSON.stringify({ access_token: "muse-token" }),
+        })
+
+        const http = fakeHttp([{ body: profile }, { body: max }, { body: profile }, { body: max }])
+
+        const usage = Usage.live().pipe(
+          Layer.provide(Cache.layer({ directory: cache }).pipe(Layer.provide(fakeProcesses(100)))),
+          Layer.provide(Anthropic.layer.pipe(Layer.provide(http.layer))),
+          Layer.provide(OpenAI.layer.pipe(Layer.provide(http.layer))),
+          Layer.provide(Muse.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(spawnerLayer),
+          Layer.provide(http.layer),
+          Layer.provide(Path.layer),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+          Layer.provide(BunServices.layer),
+        )
+
+        yield* Effect.gen(function* () {
+          const service = yield* Usage
+
+          // First call
+          yield* service.all()
+
+          const firstClaudeCalls = securityCalls.filter(
+            (c) => c.service === "Claude Code-credentials",
+          ).length
+
+          const firstCursorCalls = securityCalls.filter(
+            (c) => c.service === "cursor-access-token",
+          ).length
+
+          const firstMuseCalls = securityCalls.filter(
+            (c) => c.service === "ai.meta.dev.credentials",
+          ).length
+
+          expect(firstClaudeCalls).toBe(1)
+          expect(firstCursorCalls).toBe(1)
+          expect(firstMuseCalls).toBe(1)
+
+          // Second call within bound
+          yield* service.all()
+
+          const secondClaudeCalls = securityCalls.filter(
+            (c) => c.service === "Claude Code-credentials",
+          ).length
+
+          const secondCursorCalls = securityCalls.filter(
+            (c) => c.service === "cursor-access-token",
+          ).length
+
+          const secondMuseCalls = securityCalls.filter(
+            (c) => c.service === "ai.meta.dev.credentials",
+          ).length
+
+          expect(secondClaudeCalls).toBe(1)
+          expect(secondCursorCalls).toBe(1)
+          expect(secondMuseCalls).toBe(1)
+        }).pipe(
+          Effect.provide(usage),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+        )
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("a 401 on a reading drops that source's credential, and the next all() rediscovers it", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped()
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const keychain = fakeKeychain(JSON.stringify(stored))
+        const http = fakeHttp([
+          { body: profile },
+          { status: 401 },
+          { body: profile },
+          { body: max },
+        ])
+
+        const usage = Usage.layer().pipe(
+          Layer.provide(Cache.layer({ directory: cache })),
+          Layer.provide(Anthropic.layer.pipe(Layer.provide(http.layer))),
+          Layer.provide(OpenAI.layer.pipe(Layer.provide(http.layer))),
+          Layer.provide(Muse.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(keychain.layer),
+          Layer.provide(fakeMuseKeychain().layer),
+          Layer.provide(fakeCursorKeychain().layer),
+          Layer.provide(fakeHttp([]).layer),
+          Layer.provide(fakeProcesses(100)),
+          Layer.provide(Path.layer),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+          Layer.provide(BunServices.layer),
+        )
+
+        yield* Effect.gen(function* () {
+          const service = yield* Usage
+
+          const firstReadings = yield* service.all({ refresh: true })
+          expect(firstReadings[0]).toMatchObject({ _tag: "Unknown", reason: "auth-expired" })
+          const initialCount = keychain.calls.count
+
+          // Next all() should rediscover because 401 dropped the kept credential
+          const secondReadings = yield* service.all({ refresh: true })
+          expect(keychain.calls.count).toBeGreaterThan(initialCount)
+          expect(secondReadings[0]).toMatchObject({ _tag: "Snapshot", via: "endpoint" })
+        }).pipe(
+          Effect.provide(usage),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+        )
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("a successful reading reuses the credential and does not re-read Keychain on the next all()", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped()
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const keychain = fakeKeychain(JSON.stringify(stored))
+        const http = fakeHttp([{ body: profile }, { body: max }])
+
+        const usage = Usage.layer().pipe(
+          Layer.provide(Cache.layer({ directory: cache })),
+          Layer.provide(Anthropic.layer.pipe(Layer.provide(http.layer))),
+          Layer.provide(OpenAI.layer.pipe(Layer.provide(http.layer))),
+          Layer.provide(Muse.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(keychain.layer),
+          Layer.provide(fakeMuseKeychain().layer),
+          Layer.provide(fakeCursorKeychain().layer),
+          Layer.provide(fakeHttp([]).layer),
+          Layer.provide(fakeProcesses(100)),
+          Layer.provide(Path.layer),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+          Layer.provide(BunServices.layer),
+        )
+
+        yield* Effect.gen(function* () {
+          const service = yield* Usage
+
+          const firstReadings = yield* service.all()
+          expect(firstReadings[0]).toMatchObject({ _tag: "Snapshot", via: "endpoint" })
+          expect(keychain.calls.count).toBe(1)
+
+          // Second call should reuse discovered credential, count stays 1
+          const secondReadings = yield* service.all()
+          expect(keychain.calls.count).toBe(1)
+          expect(secondReadings[0]).toMatchObject({ _tag: "Snapshot", via: "endpoint" })
+        }).pipe(
+          Effect.provide(usage),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+        )
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("a source that found no credential is remembered for the bound", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped()
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const { securityCalls, layer: spawnerLayer } = makeCountingSpawner({})
+        const usage = Usage.live().pipe(
+          Layer.provide(Cache.layer({ directory: cache }).pipe(Layer.provide(fakeProcesses(100)))),
+          Layer.provide(Anthropic.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(OpenAI.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(Muse.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(spawnerLayer),
+          Layer.provide(fakeHttp([]).layer),
+          Layer.provide(Path.layer),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+          Layer.provide(BunServices.layer),
+        )
+
+        yield* Effect.gen(function* () {
+          const service = yield* Usage
+
+          yield* service.all()
+          const callsAfterFirst = securityCalls.length
+          expect(callsAfterFirst).toBeGreaterThan(0)
+
+          // Second call should reuse the missing credential diagnosis, no new security calls
+          yield* service.all()
+          expect(securityCalls.length).toBe(callsAfterFirst)
+        }).pipe(
+          Effect.provide(usage),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+        )
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("editing a credential file is seen on the next all()", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped()
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const codexDir = `${home}/.codex`
+        const authFile = `${codexDir}/auth.json`
+        yield* fs.makeDirectory(codexDir, { recursive: true })
+        yield* fs.writeFileString(
+          authFile,
+          JSON.stringify({
+            tokens: {
+              access_token: "token-1",
+              account_id: "org-first",
+            },
+          }),
+        )
+
+        const usage = Usage.layer().pipe(
+          Layer.provide(Cache.layer({ directory: cache })),
+          Layer.provide(Anthropic.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(
+            OpenAI.layer.pipe(
+              Layer.provide(fakeHttp([{ body: openaiUsage }, { body: openaiUsage }]).layer),
+            ),
+          ),
+          Layer.provide(Muse.layer.pipe(Layer.provide(fakeHttp([]).layer))),
+          Layer.provide(fakeKeychain().layer),
+          Layer.provide(fakeMuseKeychain().layer),
+          Layer.provide(fakeCursorKeychain().layer),
+          Layer.provide(fakeHttp([]).layer),
+          Layer.provide(fakeProcesses(100)),
+          Layer.provide(Path.layer),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+          Layer.provide(BunServices.layer),
+        )
+
+        yield* Effect.gen(function* () {
+          const service = yield* Usage
+
+          const first = yield* service.all()
+          const codexReading1 = first.find((r) => r.account.id.startsWith("openai:"))
+          expect(codexReading1?.account.id).toBe("openai:org-first")
+
+          // Edit the file with a different token/account
+          yield* fs.writeFileString(
+            authFile,
+            JSON.stringify({
+              tokens: {
+                access_token: "token-2",
+                account_id: "org-second",
+              },
+            }),
+          )
+
+          const second = yield* service.all()
+          const codexReading2 = second.find((r) => r.account.id.startsWith("openai:"))
+          expect(codexReading2?.account.id).toBe("openai:org-second")
+        }).pipe(
+          Effect.provide(usage),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+        )
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
   })
 })
