@@ -23,6 +23,7 @@ describe("Codex app-server process execution (slow tier)", () => {
 
     try {
       const authFile = join(dir, "auth.json")
+
       writeFileSync(
         authFile,
         JSON.stringify({
@@ -34,6 +35,7 @@ describe("Codex app-server process execution (slow tier)", () => {
       )
 
       const wrapper = join(dir, "codex")
+
       writeFileSync(
         wrapper,
         `#!/bin/sh\nif [ "$1" != "app-server" ]; then echo "expected app-server" >&2; exit 99; fi\nexec "${process.execPath}" run "${serverScript}" "$@"\n`,
@@ -76,6 +78,7 @@ describe("Codex app-server process execution (slow tier)", () => {
 
     try {
       const authFile = join(dir, "auth.json")
+
       writeFileSync(
         authFile,
         JSON.stringify({
@@ -87,6 +90,7 @@ describe("Codex app-server process execution (slow tier)", () => {
       )
 
       const wrapper = join(dir, "codex")
+
       writeFileSync(
         wrapper,
         `#!/bin/sh\nif [ "$1" != "app-server" ]; then echo "expected app-server" >&2; exit 99; fi\nexport CODEX_EMPTY_FIRST=1\nexec "${process.execPath}" run "${serverScript}" "$@"\n`,

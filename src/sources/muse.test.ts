@@ -41,6 +41,7 @@ import key from "./testing/muse-key.json"
 describe("muse key response", () => {
   test("decodes the recorded quota shape", () => {
     const body = Schema.decodeUnknownSync(MuseKeyResponse)(key)
+
     expect(body.is_subs_active).toBe(true)
     expect(body.user_email).toBe("user@example.com")
     expect(body.subs_tier_name).toBe("Recorded Tier")
@@ -105,6 +106,7 @@ test("reads the oauth file and drops the refresh token", async () => {
   const files = fakeFiles({ [`${home}/.config/muse/auth.json`]: oauthFile })
   const keychain = fakeMuseKeychain(keychainSecret)
   const login = await run(discoverMuse(), { files, keychain, env: { HOME: home } })
+
   expect(login.source).toEqual({ _tag: "muse", configDir: `${home}/.config/muse` })
   expect(Redacted.value(login.credential.accessToken)).toBe(token)
   expect(JSON.stringify(login)).not.toContain(token)
@@ -125,6 +127,7 @@ test.each([
 ] as const)("resolves auth path %j", async (env, file, dir) => {
   const files = fakeFiles({ [file]: oauthFile })
   const login = await run(discoverMuse(), { files, keychain: fakeMuseKeychain(), env })
+
   expect(login.source.configDir).toBe(dir)
   expect(files.reads).toEqual([file])
 })
@@ -175,6 +178,7 @@ test("a non-oauth mechanism is an API-key login", async () => {
 
   const keychain = fakeMuseKeychain(keychainSecret)
   const result = await run(Effect.result(discoverMuse()), { files, keychain, env: { HOME: home } })
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: { reason: "unsupported-plan", detail: "Muse API-key login has no subscription" },
@@ -263,6 +267,7 @@ test("uses a fixed read-only security command", async () => {
 })
 
 const macTest = process.platform === "darwin" ? test : test.skip
+
 macTest("waits two minutes for a person to answer the Keychain prompt", async () => {
   const security = fakeSecurity("", 0, true)
   const result = await Effect.gen(function* () {
@@ -272,6 +277,7 @@ macTest("waits two minutes for a person to answer the Keychain prompt", async ()
 
     yield* TestClock.adjust("1 minute")
     const early = fiber.pollUnsafe()
+
     yield* TestClock.adjust("1 minute")
 
     return { early, outcome: yield* Fiber.join(fiber) }
@@ -290,8 +296,10 @@ macTest("waits two minutes for a person to answer the Keychain prompt", async ()
 
 macTest("shares one Keychain read, so a run reads the item once", async () => {
   const security = fakeSecurity(keychainSecret)
+
   await Effect.gen(function* () {
     const kc = yield* MuseKeychain
+
     yield* kc.read
     yield* kc.read
   }).pipe(Effect.provide(MuseKeychain.layer.pipe(Layer.provide(security.layer))), Effect.runPromise)
@@ -385,6 +393,7 @@ const tokenLess = {
 
 test("missing HOME with no override is unreachable", async () => {
   const result = await run(Effect.result(discoverMuse()), { env: {} })
+
   expect(result).toMatchObject({
     _tag: "Failure",
     failure: {
@@ -397,6 +406,7 @@ test("missing HOME with no override is unreachable", async () => {
 test("malformed auth JSON is shape-changed", async () => {
   const files = fakeFiles({ [`${home}/.config/muse/auth.json`]: "not json REDACTED-bad" })
   const result = await run(Effect.result(discoverMuse()), { files, env: { HOME: home } })
+
   expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
   expect(JSON.stringify(result)).not.toContain("REDACTED-bad")
 })
@@ -410,6 +420,7 @@ test("an access token without mechanism is shape-changed", async () => {
 
   const keychain = fakeMuseKeychain(keychainSecret)
   const result = await run(Effect.result(discoverMuse()), { files, keychain, env: { HOME: home } })
+
   expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "shape-changed" } })
   expect(keychain.calls.count).toBe(0)
   expect(JSON.stringify(result)).not.toContain("REDACTED-bad")
@@ -467,6 +478,7 @@ test("reads rolling and weekly windows from the recorded fixture", async () => {
   })
 
   const req = http.requests[0]
+
   expect([req?.method, req?.url]).toEqual(["POST", "https://api.meta.ai/muse-code/key"])
   expect(req?.headers.authorization).toBe(`Bearer ${token}`)
   expect(req?.headers["x-api-version"]).toBe("1.0.0")
@@ -552,6 +564,7 @@ test("an API-key login makes no HTTP request", async () => {
   })
 
   const result = await run(Effect.result(readMuse({ configDir: "/m" })), { http, files })
+
   expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unsupported-plan" } })
   expect(http.requests).toEqual([])
 })
@@ -566,8 +579,10 @@ test("classifies the rolling window from its duration", async () => {
     })
 
   const over = await read({ used_percent: 150, window_duration_mins: 300 })
+
   expect(over.windows[0]?.usedRatio).toBe(1)
   const asWeek = await read({ used_percent: 10, window_duration_mins: 10080 })
+
   expect(asWeek.windows[0]?.span).toBe("week")
   expect(await read({ used_percent: 10 })).toMatchObject({
     windows: [{ span: "5h", usedRatio: 0.1 }],
@@ -590,6 +605,7 @@ test.each(["is_subs_active", "user_email"] as const)(
   "missing %s is shape-changed",
   async (field) => {
     const body: Record<string, unknown> = { ...key, leaked: "REDACTED-bad" }
+
     delete body[field]
     const result = await run(Effect.result(readMuse({ configDir: "/m" })), {
       responses: [{ body }],
@@ -655,6 +671,7 @@ test.each([
 
   expect(result.failure.reason).toBe("rate-limited")
   const actual = result.failure.retryAfter
+
   expect(actual === undefined ? undefined : Duration.toSeconds(actual)).toBe(seconds)
 })
 
@@ -670,6 +687,7 @@ test("bounds the key request to 15 seconds", async () => {
   const result = await run(
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(Effect.result(readMuse({ configDir: "/m" })))
+
       yield* TestClock.adjust("15 seconds")
 
       return yield* Fiber.join(fiber)

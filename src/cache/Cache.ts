@@ -208,6 +208,7 @@ const make = Effect.fnUntraced(function* (options?: CacheOptions) {
 
           if (fetched._tag === "Success") {
             const snapshot = current(account, fetched.success)
+
             yield* save({ account, snapshot })
 
             return snapshot
@@ -217,6 +218,7 @@ const make = Effect.fnUntraced(function* (options?: CacheOptions) {
 
           if (error.reason === "rate-limited") {
             const at = yield* DateTime.now
+
             yield* save({
               ...entry,
               account,

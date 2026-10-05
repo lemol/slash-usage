@@ -243,6 +243,7 @@ export const fakeAppServer = (options: FakeAppServerOptions = {}) => {
       Effect.gen(function* () {
         lineBuffer += new TextDecoder().decode(chunk)
         const lines = lineBuffer.split("\n")
+
         lineBuffer = lines.pop() ?? ""
 
         for (const line of lines) {
@@ -250,6 +251,7 @@ export const fakeAppServer = (options: FakeAppServerOptions = {}) => {
 
           try {
             const msg = JSON.parse(line) as { id?: number; method?: string }
+
             requests.push(msg as Record<string, unknown>)
 
             if (msg.method === "initialize") {

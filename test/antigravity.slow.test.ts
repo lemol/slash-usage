@@ -26,6 +26,7 @@ describe("Antigravity process execution (slow tier)", () => {
     try {
       const cliDir = join(dir, "antigravity-cli")
       const wrapper = join(dir, "agy")
+
       writeFileSync(wrapper, `#!/bin/sh\ncat << 'EOF'\n${JSON.stringify(usage)}\nEOF\n`)
       chmodSync(wrapper, 0o755)
       mkdirSync(cliDir)

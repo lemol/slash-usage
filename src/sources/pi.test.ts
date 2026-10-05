@@ -56,6 +56,7 @@ describe("pi discovery", () => {
   test("reads <agentDir>/auth.json as provider credentials and lists unsupported keys", async () => {
     const { result } = run(discoverPi())
     const discovery = await result
+
     expect(discovery.source).toEqual({ _tag: "pi", agentDir: "/home/fake/.pi/agent" })
     expect(discovery.unsupported).toEqual(["github-copilot", "google-gemini"])
 
@@ -90,6 +91,7 @@ describe("pi discovery", () => {
       })
 
       const discovery = await result
+
       expect(discovery.source.agentDir).toBe(agentDir)
       expect(files.reads).toEqual([`${agentDir}/auth.json`])
     }
@@ -97,11 +99,13 @@ describe("pi discovery", () => {
 
   test("reports missing credentials when auth.json is absent", async () => {
     const { result } = run(Effect.result(discoverPi()), { files: fakeFiles({}) })
+
     expect(await result).toMatchObject({ _tag: "Failure", failure: { reason: "no-credential" } })
   })
 
   test("distinguishes unreadable credentials from an absent login", async () => {
     const { result } = run(Effect.result(discoverPi()), { files: fakeFiles({}, true) })
+
     expect(await result).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
   })
 
@@ -113,6 +117,7 @@ describe("pi discovery", () => {
       })
 
       const outcome = await result
+
       expect(outcome._tag).toBe("Failure")
 
       if (outcome._tag === "Failure") {
@@ -133,6 +138,7 @@ describe("pi discovery", () => {
     })
 
     const outcome = await result
+
     expect(outcome._tag).toBe("Failure")
 
     if (outcome._tag === "Failure") {
@@ -153,6 +159,7 @@ describe("pi discovery", () => {
     })
 
     const discovery = await result
+
     expect(discovery.anthropic).toBeUndefined()
     expect(discovery.openai).toBeUndefined()
     expect(discovery.unsupported).toEqual(["github-copilot"])
@@ -171,6 +178,7 @@ describe("pi discovery", () => {
     })
 
     const discovery = await result
+
     expect(discovery.anthropic).toBeUndefined()
     expect(discovery.openai).toBeUndefined()
     expect(discovery.unsupported).toEqual(["google-gemini"])
@@ -179,8 +187,10 @@ describe("pi discovery", () => {
   test("does not need HOME when a directory is supplied", async () => {
     const files = fakeFiles({ "/explicit/auth.json": piRaw })
     const { result } = run(discoverPi({ agentDir: "/explicit" }), { files, env: {} })
+
     expect((await result).source.agentDir).toBe("/explicit")
     const { result: missing } = run(Effect.result(discoverPi()), { env: {} })
+
     expect(await missing).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
   })
 })
@@ -197,6 +207,7 @@ describe("pi endpoint reads", () => {
     )
 
     const snapshot = await result
+
     expect(snapshot.via).toBe("endpoint")
     expect(snapshot.account).toEqual({
       id: "openai:account-placeholder",
@@ -233,6 +244,7 @@ describe("pi endpoint reads", () => {
     )
 
     const snapshot = await result
+
     expect(snapshot.via).toBe("endpoint")
     expect(snapshot.account).toEqual({
       id: "anthropic:organization-placeholder",
@@ -257,6 +269,7 @@ describe("pi endpoint reads", () => {
     })
 
     const snapshots = await result
+
     expect(snapshots.map((snapshot) => [snapshot.account.id, snapshot.via])).toEqual([
       ["anthropic:organization-placeholder", "endpoint"],
       ["openai:account-placeholder", "endpoint"],

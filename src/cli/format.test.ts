@@ -30,6 +30,7 @@ const snapshot: Reading = {
 describe("formatTable", () => {
   test("one row per window with every column", () => {
     const lines = formatTable([snapshot], now).split("\n")
+
     expect(lines[0]?.split(/\s+/)).toEqual([
       "account",
       "plan",
@@ -54,6 +55,7 @@ describe("formatTable", () => {
   test("columns align across rows", () => {
     const table = formatTable([snapshot], now)
     const [header = "", first = "", second = ""] = table.split("\n")
+
     expect(header.indexOf("plan")).toBe(first.indexOf("max_5x"))
     expect(first.indexOf("max_5x")).toBe(second.indexOf("max_5x"))
   })
@@ -67,6 +69,7 @@ describe("formatTable", () => {
     }
 
     const lines = formatTable([unknown], now).split("\n")
+
     expect(lines).toHaveLength(2)
     expect(lines[1]).toContain("openai:acct-1")
     expect(lines[1]).toContain("unknown: auth-expired")
@@ -80,6 +83,7 @@ describe("formatTable", () => {
     }
 
     const lines = formatTable([stale], now).split("\n")
+
     expect(lines[1]).toContain("endpoint (stale)")
     expect(lines[1]).toContain("12m")
   })
@@ -118,6 +122,7 @@ describe("formatSources", () => {
     ])
 
     const lines = table.split("\n")
+
     expect(lines[0]?.split(/\s+/)).toEqual(["source", "location", "account", "status"])
     expect(lines[1]).toContain("anthropic:org-1")
     expect(lines[1]).toContain("ok")
@@ -141,6 +146,7 @@ describe("formatSources", () => {
     ])
 
     const [row = ""] = table.split("\n").slice(1)
+
     expect(row).toContain("auth-expired: Claude OAuth token expired")
     expect(row).not.toMatch(/(?:^|\s)ok(?:;|\s|$)/)
   })
@@ -165,6 +171,7 @@ describe("formatSources", () => {
     ])
 
     const [row = ""] = table.split("\n").slice(1)
+
     expect(row).toContain("ok")
     expect(row).toContain("auth-expired: Claude OAuth token expired")
   })
@@ -173,6 +180,7 @@ describe("formatSources", () => {
 describe("readingsJson", () => {
   test("encodes Reading[] as parseable JSON", () => {
     const parsed = JSON.parse(readingsJson([snapshot])) as Array<Record<string, unknown>>
+
     expect(parsed).toHaveLength(1)
     expect(parsed[0]).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
   })
@@ -186,6 +194,7 @@ describe("readingsJson", () => {
     }
 
     const parsed = JSON.parse(readingsJson([unknown])) as Array<Record<string, unknown>>
+
     expect(parsed).toHaveLength(1)
     expect(parsed[0]).toMatchObject({ _tag: "Unknown", reason: "auth-expired" })
   })

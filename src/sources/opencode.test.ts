@@ -35,6 +35,7 @@ import piStored from "./testing/pi-auth.json"
 describe("opencode go usage response", () => {
   test("decodes the recorded three-window shape", () => {
     const body = Schema.decodeUnknownSync(OpenCodeGoUsage)(usage)
+
     expect(body.usage?.rolling).toEqual({
       status: "ok",
       percent: 0,
@@ -56,6 +57,7 @@ describe("opencode go usage response", () => {
 describe("opencode auth store", () => {
   test("decodes the scrubbed store sample", () => {
     const decoded = Schema.decodeUnknownSync(OpenCodeAuthStore)(store)
+
     expect(Object.keys(decoded).toSorted()).toEqual([
       "github-copilot",
       "nvidia",
@@ -116,6 +118,7 @@ describe("OpenCode discovery", () => {
   test("reads the default store and lists keys that are not Go or a routed login", async () => {
     const { result, files } = run(discoverOpenCode())
     const discovery = await result
+
     expect(discovery.source).toEqual({ _tag: "opencode", dataDir })
     expect(discovery.unsupported).toEqual(["github-copilot", "openrouter", "ollama", "nvidia"])
     expect(discovery.anthropic).toBeUndefined()
@@ -157,6 +160,7 @@ describe("OpenCode discovery", () => {
   ] as const)("resolves dataDir from XDG when it is absolute (%j)", async (env, dir) => {
     const files = fakeFiles({ [`${dir}/auth.json`]: JSON.stringify(store) })
     const discovery = await run(discoverOpenCode(), { files, env }).result
+
     expect(discovery.source).toEqual({ _tag: "opencode", dataDir: dir })
     expect(files.reads).toEqual([`${dir}/auth.json`])
   })
@@ -189,6 +193,7 @@ describe("OpenCode discovery", () => {
     expect(go.unsupported).toEqual([])
     expect(go.go && Redacted.value(go.go)).toBe("env-go-key")
     const none = await run(Effect.result(discoverOpenCode()), { files: fakeFiles({}) }).result
+
     expect(none).toMatchObject({ _tag: "Failure", failure: { reason: "no-credential" } })
   })
 
@@ -213,6 +218,7 @@ describe("OpenCode discovery", () => {
     })
 
     const discovery = await result
+
     expect(discovery.go && Redacted.value(discovery.go)).toBe("env-go-key")
     expect(discovery.anthropic).toBeUndefined()
     expect(discovery.openai).toBeUndefined()
@@ -337,6 +343,7 @@ describe("OpenCode discovery", () => {
 
     expect(discovery.source.dataDir).toBe("/explicit")
     const missing = await run(Effect.result(discoverOpenCode()), { env: {} }).result
+
     expect(missing).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
   })
 })
@@ -345,6 +352,7 @@ describe("OpenCode Go", () => {
   test("reads the three percent windows with one bearer GET", async () => {
     const { result, requests } = run(readOpenCode())
     const snapshots = await result
+
     expect(snapshots).toHaveLength(1)
     expect(snapshots[0]).toMatchObject({
       _tag: "Snapshot",
@@ -384,6 +392,7 @@ describe("OpenCode Go", () => {
     }
 
     const snapshots = await run(readOpenCode(), { responses: [{ body }] }).result
+
     expect(snapshots[0]?.windows.map((w) => w.span)).toEqual(["5h", "week"])
   })
 
@@ -408,6 +417,7 @@ describe("OpenCode Go", () => {
     [{ transportFailure: true }, "unreachable"],
   ] as const)("Go failure %j", async (response, reason) => {
     const outcome = await run(Effect.result(readOpenCode()), { responses: [response] }).result
+
     expect(outcome).toMatchObject({ _tag: "Failure", failure: { reason } })
 
     if (reason === "rate-limited" && outcome._tag === "Failure") {
@@ -503,6 +513,7 @@ describe("OpenCode provider logins", () => {
     )
 
     const { snap, merged } = await result
+
     expect(snap.account.id).toBe("anthropic:organization-placeholder")
     expect(merged).toEqual([
       {
@@ -534,6 +545,7 @@ describe("OpenCode provider logins", () => {
     )
 
     const snapshot = await result
+
     expect(snapshot.account).toEqual({
       id: "openai:acct-9",
       plan: "plus",

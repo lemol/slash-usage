@@ -63,6 +63,7 @@ const run = <A, E>(
 describe("Codex discovery", () => {
   test("reads <home>/auth.json and discards the refresh token", async () => {
     const login = await run(discoverCodex())
+
     expect(login.source).toEqual({ _tag: "codex", home: "/home/fake/.codex" })
     expect(login.credential.accountId).toBe("account-placeholder")
     expect(Redacted.value(login.credential.accessToken)).toBe("REDACTED-access-token")
@@ -87,6 +88,7 @@ describe("Codex discovery", () => {
 
   test("reports missing credentials when auth.json is absent", async () => {
     const result = await run(Effect.result(discoverCodex()), { files: fakeFiles({}) })
+
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "no-credential" } })
   })
 
@@ -124,6 +126,7 @@ describe("Codex CLI path", () => {
     })
 
     const snapshot = await run(readCodex(), { appServer: app })
+
     expect(snapshot.via).toBe("cli")
     expect(snapshot.account).toEqual({
       id: "openai:account-placeholder",
@@ -180,6 +183,7 @@ describe("Codex CLI path", () => {
     })
 
     const snapshot = await run(readCodexCli(account, source), { appServer: app })
+
     expect(snapshot.via).toBe("cli")
     expect(snapshot.windows).toEqual([
       {
@@ -201,6 +205,7 @@ describe("Codex CLI path", () => {
     })
 
     const snapshot = await run(readCodex(), { appServer: app })
+
     expect(snapshot.via).toBe("cli")
     expect(app.requests.map((r) => r.method)).toEqual([
       "initialize",
@@ -216,6 +221,7 @@ describe("Codex CLI path", () => {
     })
 
     const snapshot = await run(readCodex(), { appServer: app })
+
     expect(snapshot.via).toBe("cli")
     expect(snapshot.account.plan).toBe("pro")
     expect(snapshot.windows).toEqual([
@@ -237,6 +243,7 @@ describe("Codex CLI path", () => {
     })
 
     const snapshot = await run(readCodex(), { appServer: app })
+
     expect(snapshot.via).toBe("cli")
     expect(snapshot.windows).toHaveLength(2)
   })
@@ -247,6 +254,7 @@ describe("Codex CLI path", () => {
     })
 
     const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
+
     expect(result).toMatchObject({
       _tag: "Failure",
       failure: { reason: "unreachable" },
@@ -259,6 +267,7 @@ describe("Codex CLI path", () => {
     })
 
     const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
+
     expect(result).toMatchObject({
       _tag: "Failure",
       failure: { reason: "unreachable" },
@@ -281,6 +290,7 @@ describe("Codex CLI path", () => {
       })
 
       const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
+
       expect(result).toMatchObject({
         _tag: "Failure",
         failure: { reason: "shape-changed" },
@@ -309,6 +319,7 @@ describe("Codex CLI path", () => {
     })
 
     const result = await run(Effect.result(readCodexCli(account, source)), { appServer: app })
+
     expect(result._tag).toBe("Failure")
 
     if (result._tag === "Failure") {
@@ -361,6 +372,7 @@ describe("Codex Files fallback", () => {
     })
 
     const snapshot = await run(readCodexFiles(account, source), { files })
+
     expect(snapshot.via).toBe("files")
     expect(DateTime.formatIso(snapshot.observedAt)).toBe("2026-10-03T03:30:00.000Z")
     expect(snapshot.windows).toEqual([
@@ -387,6 +399,7 @@ describe("Codex Files fallback", () => {
     })
 
     const result = await run(Effect.result(readCodexFiles(account, source)), { files })
+
     expect(result).toMatchObject({
       _tag: "Failure",
       failure: { reason: "shape-changed" },

@@ -54,6 +54,7 @@ const run = <A, E>(
 
 describe("Cursor discovery", () => {
   const sub = "auth0|user1"
+
   test("editor session and CLI token merge to one account", async () => {
     const out = await run(
       Effect.gen(function* () {
@@ -75,6 +76,7 @@ describe("Cursor discovery", () => {
   })
   test("queries state.vscdb read-only, never the refresh token", async () => {
     const sqlite = fakeSecurity(JSON.stringify(jwt(sub)))
+
     await run(discoverCursor({ userDir: "/u" }), { sqlite })
     expect(sqlite.commands).toHaveLength(1)
     expect(sqlite.commands[0]).toMatchObject({
@@ -130,6 +132,7 @@ describe("Cursor discovery", () => {
 describe("cursor usage summary", () => {
   test("decodes the recorded quota shape", () => {
     const body = Schema.decodeUnknownSync(CursorUsageSummary)(summary)
+
     expect(body.billingCycleStart).toBe("2026-01-16T01:12:56.000Z")
     expect(body.billingCycleEnd).toBe("2026-02-16T01:12:56.000Z")
     expect(body.membershipType).toBe("pro")
@@ -152,6 +155,7 @@ describe("cursor usage summary", () => {
 describe("cursor sand usage", () => {
   test("decodes the recorded Grok lane shape", () => {
     const body = Schema.decodeUnknownSync(CursorSandUsage)(sand)
+
     expect(body.usagePercent).toBe(0)
     expect(body.hasAvailableUsage).toBe(true)
     expect(body.nextResetTimestampUtc).toBeUndefined()
@@ -167,6 +171,7 @@ describe("Cursor endpoint", () => {
   const token = jwt(sub)
   const cookie = `WorkosCursorSessionToken=user1%3A%3A${token}`
   const reset = DateTime.makeUnsafe("2026-02-16T01:12:56.000Z")
+
   test("reads monthly pools with the cycle-end reset", async () => {
     const http = fakeHttp([{ body: summary }, { body: sand }])
     const snapshot = await run(readCursor({ userDir: "/u" }), {

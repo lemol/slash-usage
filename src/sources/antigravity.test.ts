@@ -48,12 +48,14 @@ const run = <A, E>(
 describe("Antigravity discovery", () => {
   const sub = "google-user-123"
   const tokenFile = { id_token: jwt(sub, "user@gmail.com") }
+
   test("reads antigravity-oauth-token and resolves identity", async () => {
     const files = fakeFiles({
       "/home/fake/.gemini/antigravity-cli/antigravity-oauth-token": JSON.stringify(tokenFile),
     })
 
     const discovery = await run(discoverAntigravity(), { files })
+
     expect(discovery.source).toEqual({ _tag: "antigravity", geminiDir: "/home/fake/.gemini" })
     expect(discovery.sub).toBe(sub)
     expect(discovery.email).toBe("user@gmail.com")
@@ -63,6 +65,7 @@ describe("Antigravity discovery", () => {
     const creds = { access_token: "cred-tok", id_token: jwt("cred-sub", "cred@gmail.com") }
     const files = fakeFiles({ "/home/fake/.gemini/oauth_creds.json": JSON.stringify(creds) })
     const discovery = await run(discoverAntigravity(), { files })
+
     expect(discovery.sub).toBe("cred-sub")
     expect(discovery.fallbackToken ? Redacted.value(discovery.fallbackToken) : undefined).toBe(
       "cred-tok",
@@ -70,6 +73,7 @@ describe("Antigravity discovery", () => {
   })
   test("absent everywhere fails with no-credential", async () => {
     const res = await run(Effect.result(discoverAntigravity()), { files: fakeFiles({}) })
+
     expect(res).toMatchObject({ _tag: "Failure", failure: { reason: "no-credential" } })
   })
 })
@@ -85,6 +89,7 @@ describe("Antigravity CLI execution", () => {
   test("spawns agy /usage and maps windows with inverted usedRatio", async () => {
     const proc = fakeSecurity(JSON.stringify(usage))
     const snapshot = await run(readAntigravity(), { proc, files })
+
     expect(snapshot.account.id).toBe("google-antigravity:google-user-123")
     expect(snapshot.via).toBe("cli")
     expect(snapshot.windows).toHaveLength(4)
@@ -102,11 +107,13 @@ describe("Antigravity CLI execution", () => {
 describe("antigravity usage response", () => {
   test("decodes the recorded quota shape", () => {
     const body = Schema.decodeUnknownSync(AntigravityUsage)(usage)
+
     expect(body.status).toBe("SUCCESS")
     expect(body.num_turns).toBe(0)
     expect(body.usage?.total_tokens).toBe(0)
     expect(body.command?.name).toBe("usage")
     const groups = body.command?.data?.groups ?? []
+
     expect(groups.map((group) => group.name)).toEqual(["Gemini Models", "Claude and GPT models"])
     expect(groups[0]?.buckets?.[0]).toEqual({
       id: "gemini-weekly",
@@ -143,6 +150,7 @@ describe("Antigravity endpoint fallback", () => {
     const proc = fakeSecurity("authentication failed", 1)
     const http = fakeHttp([{ body: quotaResponse }])
     const snapshot = await run(readAntigravity(), { proc, files, http })
+
     expect(snapshot.via).toBe("endpoint")
     expect(snapshot.account.id).toBe("google-antigravity:cred-sub")
     expect(snapshot.windows).toHaveLength(1)
@@ -154,12 +162,14 @@ describe("Antigravity endpoint fallback", () => {
     const proc = fakeSecurity("authentication failed", 1)
     const http = fakeHttp([{ status: 401, body: { error: "unauthenticated" } }])
     const res = await run(Effect.result(readAntigravity()), { proc, files, http })
+
     expect(res).toMatchObject({ _tag: "Failure", failure: { reason: "auth-expired" } })
   })
   test("endpoint 403 maps to unsupported-plan", async () => {
     const proc = fakeSecurity("authentication failed", 1)
     const http = fakeHttp([{ status: 403 }])
     const res = await run(Effect.result(readAntigravity()), { proc, files, http })
+
     expect(res).toMatchObject({ _tag: "Failure", failure: { reason: "unsupported-plan" } })
   })
   test.each([
@@ -176,6 +186,7 @@ describe("Antigravity endpoint fallback", () => {
     ])
 
     const res = await run(Effect.result(readAntigravity()), { proc, files, http })
+
     expect(res._tag).toBe("Failure")
 
     if (res._tag !== "Failure") return
@@ -189,6 +200,7 @@ describe("Antigravity endpoint fallback", () => {
       const proc = fakeSecurity("authentication failed", 1)
       const http = fakeHttp([{ body }])
       const res = await run(Effect.result(readAntigravity()), { proc, files, http })
+
       expect(res).toMatchObject({ _tag: "Failure", failure: { reason: "unsupported-plan" } })
     },
   )

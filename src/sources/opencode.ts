@@ -198,6 +198,7 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
       dataDir = path.join(xdg.value, "opencode")
     } else {
       const home = yield* Config.NonEmptyString("HOME").pipe(Effect.mapError(configError))
+
       dataDir = path.join(home, ".local", "share", "opencode")
     }
   }
@@ -309,6 +310,7 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
         }
       } else {
         const entry = entryResult.success
+
         anthropic = {
           accessToken: Redacted.make(entry.access),
           expiresAt: entry.expires,
@@ -335,6 +337,7 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
         }
       } else {
         const entry = entryResult.success
+
         openai = {
           accessToken: Redacted.make(entry.access),
           accountId: entry.metadata.accountID,

@@ -301,6 +301,7 @@ export const readAntigravityCli = Effect.fnUntraced(
         if (bucket.remaining_fraction !== undefined) {
           const reset = Option.getOrUndefined(resetInstant(bucket.reset_time))
           const scope = group.name ?? bucket.id
+
           windows.push({
             span: bucket.window === "5h" ? "5h" : "week",
             ...(scope !== undefined && { scope }),
@@ -469,10 +470,12 @@ export const readAntigravityEndpoint = Effect.fnUntraced(
 
         if (reset !== undefined) {
           const diff = DateTime.toEpochMillis(reset) - DateTime.toEpochMillis(now)
+
           span = diff <= 5 * 3600 * 1000 ? "5h" : "week"
         }
 
         const scope = bucket.modelId ?? bucket.tokenType
+
         windows.push({
           span,
           ...(scope !== undefined && { scope }),

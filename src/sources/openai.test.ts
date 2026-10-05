@@ -36,6 +36,7 @@ const resolve = Effect.flatMap(OpenAI, (provider) => provider.resolve(credential
 
 const failure = async (response: FakeResponse): Promise<ReadError> => {
   const result = await run(Effect.result(read), [response]).result
+
   expect(result._tag).toBe("Failure")
 
   if (result._tag !== "Failure") throw new Error("Expected a failed read")
@@ -56,10 +57,12 @@ describe("OpenAI endpoints", () => {
     )
 
     const snapshot = await result
+
     expect(requests.map((r) => [r.method, r.url])).toEqual([
       ["GET", "https://chatgpt.com/backend-api/wham/usage"],
     ])
     const req = requests[0]
+
     expect(req).toBeDefined()
     expect(req?.headers.authorization).toBe("Bearer REDACTED-access-token")
     expect(req?.headers["chatgpt-account-id"]).toBe("account-placeholder")
@@ -87,6 +90,7 @@ describe("OpenAI endpoints", () => {
   test("resolves account identity from tokens.account_id without network requests", async () => {
     const { result, requests } = run(resolve, [])
     const resolved = await result
+
     expect(resolved).toEqual({
       id: "openai:account-placeholder",
       sources: [source],
@@ -97,6 +101,7 @@ describe("OpenAI endpoints", () => {
   test("parses a weekly-only primary window with null secondary", async () => {
     const { result } = run(read, [{ body: weeklyOnly }])
     const snapshot = await result
+
     expect(snapshot.account.plan).toBe("pro")
     expect(snapshot.windows).toEqual([
       {
@@ -114,6 +119,7 @@ describe("OpenAI endpoints", () => {
     [500, "unreachable"],
   ] as const)("maps status %s to %s without echoing private bodies", async (status, reason) => {
     const err = await failure({ status, body: { token: "REDACTED-private-token" } })
+
     expect(err.reason).toBe(reason)
     expect(JSON.stringify(err)).not.toContain("REDACTED-private-token")
   })
@@ -151,6 +157,7 @@ describe("OpenAI endpoints", () => {
     ])
 
     const snapshot = await result
+
     expect(snapshot.windows[0]?.usedRatio).toBe(1)
   })
 
@@ -181,6 +188,7 @@ describe("OpenAI endpoints", () => {
     ])
 
     const snapshot = await result
+
     expect(snapshot.windows).toEqual([
       {
         span: "5h",
@@ -197,6 +205,7 @@ describe("OpenAI endpoints", () => {
 
   test("rejects malformed response with shape-changed", async () => {
     const err = await failure({ body: changed })
+
     expect(err.reason).toBe("shape-changed")
     expect(JSON.stringify(err)).not.toContain("REDACTED-invalid-percent")
   })
@@ -205,6 +214,7 @@ describe("OpenAI endpoints", () => {
     "reports unsupported-plan when no windows are present",
     async (body) => {
       const err = await failure({ body: body.body })
+
       expect(err.reason).toBe("unsupported-plan")
     },
   )

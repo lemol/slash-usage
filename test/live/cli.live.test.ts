@@ -27,6 +27,7 @@ const run = async (args: ReadonlyArray<string>) => {
 describeLive("live CLI", () => {
   test("the table exits 0 on this machine's accounts", async () => {
     const { code, stdout, stderr } = await run([])
+
     expect(stderr).toBe("")
     expect(code).toBe(0)
     expect(stdout.length).toBeGreaterThan(0)
@@ -35,8 +36,10 @@ describeLive("live CLI", () => {
 
   test("--json prints this machine's Reading[]", async () => {
     const { code, stdout } = await run(["--json"])
+
     expect(code).toBe(0)
     const parsed = JSON.parse(stdout) as Array<{ _tag: string; account: { id: string } }>
+
     expect(Array.isArray(parsed)).toBe(true)
 
     for (const reading of parsed) {

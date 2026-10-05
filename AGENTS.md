@@ -35,8 +35,9 @@ and ask the user how to run it; do not edit the list's files directly.
 - **Tests are colocated** (`foo.test.ts` beside `foo.ts`; fakes in the
   module's `testing.ts`). Cross-module suites go in `test/`.
 - **Blank lines carry structure.** Separate value consts from function
-  consts; leave a blank line after a multi-line const, around every `if`,
-  loop, `switch` and `try`, and before `return`. An `if` whose body spans
+  consts; leave a blank line after a multi-line const, between consts and
+  a following call, around every `if`, loop, `switch` and `try`, and before
+  `return`. An `if` whose body spans
   lines takes braces; a one-line `if (x) return y` does not. oxlint enforces
   this (`.oxlintrc.json`, local rules in `lint/style.js`) and oxfmt formats
   (`.oxfmtrc.json`); `bun run fix` applies both.

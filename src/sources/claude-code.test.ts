@@ -58,6 +58,7 @@ describe("Claude Code discovery", () => {
   test("prefers Keychain and discards the refresh token", async () => {
     const files = fakeFiles({ "/home/fake/.claude/.credentials.json": "invalid" })
     const login = await run(discoverClaudeCode(), { files })
+
     expect(login.source).toEqual({ _tag: "claude-code", configDir: "/home/fake/.claude" })
     expect(Redacted.value(login.credential.accessToken)).toBe("REDACTED-access-token")
     expect("refreshToken" in login.credential).toBe(false)
@@ -74,6 +75,7 @@ describe("Claude Code discovery", () => {
   ])("falls back to the file when Keychain has no usable login", async (keychain) => {
     const files = fakeFiles({ "/home/fake/.claude/.credentials.json": raw })
     const login = await run(discoverClaudeCode(), { keychain, files })
+
     expect(login.credential.subscriptionType).toBe("max")
     expect(files.reads).toEqual(["/home/fake/.claude/.credentials.json"])
   })
@@ -94,6 +96,7 @@ describe("Claude Code discovery", () => {
 
   test("reports missing credentials", async () => {
     const result = await run(Effect.result(discoverClaudeCode()), { keychain: fakeKeychain() })
+
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "no-credential" } })
   })
 
@@ -121,8 +124,10 @@ describe("Claude Code discovery", () => {
 
   test("does not need HOME when a directory is supplied", async () => {
     const login = await run(discoverClaudeCode({ configDir: "/explicit" }), { env: {} })
+
     expect(login.source.configDir).toBe("/explicit")
     const result = await run(Effect.result(discoverClaudeCode()), { env: {} })
+
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "unreachable" } })
   })
 
@@ -184,6 +189,7 @@ describe("Keychain adapter", () => {
   })
 
   const macTest = process.platform === "darwin" ? test : test.skip
+
   macTest.each([44, 1])("treats Keychain exit %s as absence or failure", async (exit) => {
     const security = fakeSecurity("REDACTED-output", exit)
     const result = await Effect.flatMap(Keychain, (keychain) => Effect.result(keychain.read)).pipe(

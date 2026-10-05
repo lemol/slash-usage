@@ -44,11 +44,13 @@ describe("nextBackoff", () => {
 
   test("takes the response's retry-after as it is", () => {
     const backoff = nextBackoff(nextBackoff(undefined, now), now, Duration.seconds(30))
+
     expect(backoff).toEqual({ until: later(Duration.seconds(30)), delay: Duration.seconds(30) })
   })
 
   test("doubles from a short retry-after no lower than five minutes", () => {
     const afterRetryAfter = nextBackoff(nextBackoff(undefined, now, Duration.seconds(30)), now)
+
     expect(Duration.toMinutes(afterRetryAfter.delay)).toBe(5)
   })
 })

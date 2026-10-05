@@ -79,6 +79,7 @@ export const mergeAccounts = (sightings: ReadonlyArray<Sighting>): Account[] => 
     const entry = merged.get(id) ?? { account: { id, sources: [] }, keys: new Set<string>() }
     const { account, keys } = entry
     const key = sourceKey(source)
+
     entry.account = {
       ...account,
       ...(account.name === undefined && name !== undefined && { name }),

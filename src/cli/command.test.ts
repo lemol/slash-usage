@@ -38,6 +38,7 @@ const run = <A, E>(body: Effect.Effect<A, E, Usage>, fakes: UsageFakes) =>
   Effect.gen(function* () {
     const directory = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped()
     const cache = testCacheLayer(directory)
+
     yield* TestClock.setTime(Date.parse(start))
 
     return yield* body.pipe(Effect.provide(testLayer(fakes)), Effect.provide(cache))
@@ -79,6 +80,7 @@ describe("Keychain approval", () => {
     run(
       Effect.gen(function* () {
         const text = yield* report({})
+
         expect(text).toContain("unknown: needs-approval")
         expect(text.endsWith(approvalHint)).toBe(true)
       }),
@@ -89,6 +91,7 @@ describe("Keychain approval", () => {
     run(
       Effect.gen(function* () {
         const text = yield* report({ json: true })
+
         expect(JSON.parse(text)).toMatchObject([
           { _tag: "Unknown", account: { id: museAccount.id }, reason: "needs-approval" },
         ])
@@ -101,6 +104,7 @@ describe("Keychain approval", () => {
     run(
       Effect.gen(function* () {
         const text = yield* report({ allowKeychain: true, json: true })
+
         expect(JSON.parse(text)).toMatchObject([
           { _tag: "Snapshot", account: { id: museAccount.id } },
         ])
@@ -115,6 +119,7 @@ describe("report", () => {
       Effect.gen(function* () {
         const text = yield* report({})
         const lines = text.split("\n")
+
         expect(lines[0]?.split(/\s+/)).toEqual([
           "account",
           "plan",
@@ -189,6 +194,7 @@ describe("report", () => {
     run(
       Effect.gen(function* () {
         const text = yield* report({ sources: true })
+
         expect(text).toContain("claude-code")
         expect(text).toContain("codex")
         expect(text).toContain("ok")
@@ -220,6 +226,7 @@ describe("observeStatusline", () => {
       Effect.gen(function* () {
         yield* observeStatusline(JSON.stringify(statusline))
         const text = yield* report({})
+
         expect(text).toContain("passive")
         expect(text).toContain("37.5%")
       }),
@@ -230,6 +237,7 @@ describe("observeStatusline", () => {
     await run(
       Effect.gen(function* () {
         const bad = yield* Effect.result(observeStatusline('{"hook_event_name":"Statusline"}'))
+
         expect(bad._tag).toBe("Failure")
 
         if (bad._tag === "Failure") expect(String(bad.failure)).toContain("statusline")
@@ -239,6 +247,7 @@ describe("observeStatusline", () => {
     await run(
       Effect.gen(function* () {
         const lonely = yield* Effect.result(observeStatusline(JSON.stringify(statusline)))
+
         expect(lonely._tag).toBe("Failure")
 
         if (lonely._tag === "Failure") expect(String(lonely.failure)).toContain("no Claude account")

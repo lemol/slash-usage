@@ -164,9 +164,11 @@ export const readCodexCli = Effect.fnUntraced(function* (
     )
 
     const stdinQueue = yield* Queue.unbounded<Uint8Array>()
+
     yield* Stream.fromQueue(stdinQueue).pipe(Stream.run(handle.stdin), Effect.forkScoped)
 
     const stdoutQueue = yield* Queue.unbounded<string>()
+
     yield* handle.stdout.pipe(
       Stream.decodeText(),
       Stream.splitLines,

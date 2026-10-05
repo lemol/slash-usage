@@ -26,6 +26,7 @@ describe("fromClaudeRateLimitEvent", () => {
     run(
       Effect.gen(function* () {
         const snapshot = yield* fromClaudeRateLimitEvent(rateLimitEvent, account)
+
         expect(snapshot).toMatchObject({ _tag: "Snapshot", via: "passive", stale: false })
         expect(snapshot.account).toEqual(account)
         expect(DateTime.formatIso(snapshot.observedAt)).toBe("2026-10-03T04:00:00.000Z")
@@ -48,6 +49,7 @@ describe("fromClaudeRateLimitEvent", () => {
     run(
       Effect.gen(function* () {
         const snapshot = yield* fromClaudeRateLimitEvent(JSON.stringify(rateLimitEvent), account)
+
         expect(snapshot.windows).toHaveLength(2)
       }),
     ))
@@ -126,6 +128,7 @@ describe("fromClaudeStatusline", () => {
     run(
       Effect.gen(function* () {
         const snapshot = yield* fromClaudeStatusline(statusline, account)
+
         expect(snapshot).toMatchObject({ _tag: "Snapshot", via: "passive", stale: false })
         expect(snapshot.account).toEqual(account)
         expect(DateTime.formatIso(snapshot.observedAt)).toBe("2026-10-03T04:00:00.000Z")
@@ -148,6 +151,7 @@ describe("fromClaudeStatusline", () => {
     run(
       Effect.gen(function* () {
         const snapshot = yield* fromClaudeStatusline(JSON.stringify(statusline), account)
+
         expect(snapshot.windows).toHaveLength(2)
       }),
     ))

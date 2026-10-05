@@ -212,6 +212,7 @@ export class OpenAI extends Context.Service<
             const span = classifySpan(Duration.seconds(w.limit_window_seconds))
             const ratio = usedRatio(w.used_percent, "percent")
             const resetsAt = w.reset_at != null ? DateTime.fromEpochSeconds(w.reset_at) : undefined
+
             windows.push({
               span,
               usedRatio: ratio,

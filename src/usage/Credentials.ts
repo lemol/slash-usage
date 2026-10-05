@@ -678,6 +678,7 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
         failures.push(outcome.failure)
       } else {
         const { credential, source: museSource } = outcome.success
+
         yield* resolveLogin(
           Effect.map(providers.muse.read(credential, museSource), (snapshot) => snapshot.account),
           "muse",
@@ -805,6 +806,7 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
         failures.push(outcome.failure)
       } else {
         const discovery = outcome.success
+
         yield* resolveLogin(
           Effect.succeed(resolveAntigravity(discovery)),
           "google-antigravity",

@@ -38,6 +38,7 @@ const failure = async (
 ): Promise<ReadError> => {
   const operation: Effect.Effect<unknown, ReadError, Anthropic> = path === "usage" ? read : resolve
   const result = await run(Effect.result(operation), [response]).result
+
   expect(result._tag).toBe("Failure")
 
   if (result._tag !== "Failure") throw new Error("Expected a failed read")
@@ -82,6 +83,7 @@ describe("Anthropic endpoints", () => {
         const first = yield* provider.resolve(credential, source)
         const same = yield* provider.resolve(credential, { _tag: "pi", agentDir: "/fake/pi" })
         const other = yield* provider.resolve(second, source)
+
         expect(first.id).toBe(same.id)
         expect(same.sources).toEqual([{ _tag: "pi", agentDir: "/fake/pi" }])
         expect(other.id).toBe("anthropic:other-organization")
@@ -103,6 +105,7 @@ describe("Anthropic endpoints", () => {
       Effect.gen(function* () {
         const provider = yield* Anthropic
         const resolved = yield* provider.resolve(expiring, source)
+
         yield* TestClock.adjust("1 minute")
         expect(yield* Effect.result(provider.resolve(expiring, source))).toMatchObject({
           _tag: "Failure",
@@ -164,6 +167,7 @@ describe("Anthropic endpoints", () => {
         [302, "unreachable"],
       ] as const) {
         const error = await failure({ status, body: { token: "REDACTED-private-response" } }, path)
+
         expect(error.reason).toBe(reason)
         expect(JSON.stringify(error)).not.toContain("REDACTED-private-response")
       }
@@ -181,6 +185,7 @@ describe("Anthropic endpoints", () => {
     ["-1", undefined],
   ] as const)("honours Retry-After %s", async (header, expected) => {
     const error = await failure({ status: 429, headers: { "retry-after": header } })
+
     expect(error.retryAfter === undefined ? undefined : Duration.toSeconds(error.retryAfter)).toBe(
       expected,
     )
@@ -218,6 +223,7 @@ describe("Anthropic endpoints", () => {
     { five_hour: {} },
   ])("rejects malformed reported windows without leaking values", async (body) => {
     const error = await failure({ body })
+
     expect(error.reason).toBe("shape-changed")
     expect(error.detail).not.toContain("REDACTED")
   })

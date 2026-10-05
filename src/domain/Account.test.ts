@@ -13,6 +13,7 @@ import {
 describe("AccountId", () => {
   test("is the provider and a stable id", () => {
     const id = makeAccountId("openai", "acct-1")
+
     expect(id).toBe("openai:acct-1")
     expect(providerOf(id)).toBe("openai")
   })
@@ -84,6 +85,7 @@ describe("new providers and sources", () => {
   test("every new provider id decodes and round-trips through JSON", () => {
     for (const provider of ["opencode", "google-antigravity", "cursor", "muse"] as const) {
       const id = makeAccountId(provider, "acct-1")
+
       expect(providerOf(id)).toBe(provider)
       expect(Schema.decodeUnknownSync(AccountId)(id)).toBe(id)
       expect(Schema.decodeUnknownSync(AccountId)(Schema.encodeSync(AccountId)(id))).toBe(id)
@@ -100,6 +102,7 @@ describe("new providers and sources", () => {
 
     for (const source of sources) {
       const json = Schema.encodeSync(Source)(source)
+
       expect(Schema.decodeUnknownSync(Source)(JSON.parse(JSON.stringify(json)))).toEqual(source)
     }
 
@@ -109,11 +112,13 @@ describe("new providers and sources", () => {
     } as const
 
     const json = Schema.encodeSync(Account)(account)
+
     expect(Schema.decodeUnknownSync(Account)(JSON.parse(JSON.stringify(json)))).toEqual(account)
   })
 
   test("merges same-account logins from multiple harnesses into one row", () => {
     const id = makeAccountId("openai", "acct-1")
+
     expect(
       mergeAccounts([
         { id, source: { _tag: "pi", agentDir: "/pi" } },

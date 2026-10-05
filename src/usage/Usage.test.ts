@@ -150,6 +150,7 @@ describe("read path", () => {
     run(
       Effect.gen(function* () {
         const [only] = yield* all()
+
         expect(only).toMatchObject({ _tag: "Snapshot", stale: false })
         yield* all()
       }),
@@ -175,6 +176,7 @@ describe("read path", () => {
         yield* snapshot(claudeAccount)
         yield* TestClock.adjust("10 minutes")
         const reading = yield* snapshot(claudeAccount)
+
         expect(reading).toMatchObject({ _tag: "Snapshot", stale: true })
         expect(used(reading)).toBe(0.3)
         expect(reading._tag === "Snapshot" && DateTime.formatIso(reading.observedAt)).toBe(
@@ -201,6 +203,7 @@ describe("read path", () => {
     run(
       Effect.gen(function* () {
         const reading = yield* snapshot(claudeAccount)
+
         expect(reading).toEqual({
           _tag: "Unknown",
           account: claudeAccount,
@@ -220,6 +223,7 @@ describe("read path", () => {
       Effect.gen(function* () {
         yield* snapshot(claudeAccount)
         const reading = yield* snapshot(claudeAccount, { refresh: true })
+
         expect(used(reading)).toBe(0.2)
       }),
       {
@@ -244,6 +248,7 @@ describe("read path", () => {
         yield* snapshot(claudeAccount)
         yield* TestClock.adjust("10 minutes")
         const reading = yield* snapshot(claudeAccount)
+
         expect(reading).toMatchObject({ _tag: "Snapshot", stale: false })
         expect(used(reading)).toBe(0.7)
         expect(reading._tag === "Snapshot" && DateTime.formatIso(reading.observedAt)).toBe(
@@ -280,8 +285,10 @@ describe("observe", () => {
         yield* snapshot(claudeAccount)
         yield* TestClock.adjust("1 minute")
         const now = yield* DateTime.now
+
         yield* observe({ ...snapshotAt(claudeAccount, now, 0.4), via: "passive" })
         const fresh = yield* snapshot(claudeAccount)
+
         expect(calls.count).toBe(1)
         expect(fresh).toMatchObject({ via: "passive", stale: false })
         expect(used(fresh)).toBe(0.4)
@@ -301,12 +308,15 @@ describe("observe", () => {
         })
         yield* TestClock.adjust("1 minute")
         const passive = yield* fromClaudeStatusline(statusline, enterpriseAccount)
+
         yield* observe(passive)
         const fresh = yield* snapshot(enterpriseAccount)
+
         expect(fresh).toMatchObject({ _tag: "Snapshot", via: "passive", stale: false })
         expect(used(fresh)).toBe(0.375)
         yield* TestClock.adjust(Duration.minutes(10))
         const stale = yield* snapshot(enterpriseAccount)
+
         expect(stale).toMatchObject({ _tag: "Snapshot", via: "passive", stale: true })
       }),
       {
@@ -327,8 +337,10 @@ describe("sources", () => {
     run(
       Effect.gen(function* () {
         const diagnoses = yield* sources()
+
         expect(diagnoses).toHaveLength(2)
         const [first, second] = diagnoses
+
         expect(first?.source).toEqual({ _tag: "claude-code", configDir: "/home/fake/.claude" })
         expect(first?.accounts).toEqual([claudeAccount])
         expect(first?.failures).toEqual([])
@@ -360,8 +372,10 @@ describe("config", () => {
     run(
       Effect.gen(function* () {
         const readings = yield* all()
+
         expect(readings).toHaveLength(0)
         const reading = yield* snapshot(claudeAccount)
+
         expect(reading).toMatchObject({ _tag: "Snapshot", stale: false })
       }),
       {
@@ -392,6 +406,7 @@ describe("live wiring", () => {
 
       for (const [rel, raw] of Object.entries(options.files?.(home) ?? {})) {
         const full = `${home}/${rel}`
+
         yield* fs.makeDirectory(full.slice(0, full.lastIndexOf("/")), { recursive: true })
         yield* fs.writeFileString(full, raw)
       }
@@ -501,6 +516,7 @@ describe("live wiring", () => {
         })
 
         const readings = yield* museReadings().pipe(Effect.provide(usage), Effect.provide(provider))
+
         expect(readings).toEqual([
           {
             _tag: "Unknown",
@@ -554,6 +570,7 @@ describe("live wiring", () => {
         })
 
         const readings = yield* museReadings().pipe(Effect.provide(usage), Effect.provide(provider))
+
         expect(readings).toMatchObject([{ _tag: "Snapshot", account: { id: museId } }])
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
 
@@ -571,6 +588,7 @@ describe("live wiring", () => {
         })
 
         const readings = yield* museReadings().pipe(Effect.provide(usage), Effect.provide(provider))
+
         expect(readings).toMatchObject([
           {
             _tag: "Unknown",
@@ -597,6 +615,7 @@ describe("live wiring", () => {
           const service = yield* Usage
 
           const allowed = yield* service.all({ refresh: true, allowKeychain: true })
+
           expect(allowed.filter((reading) => reading.account.id.startsWith("muse:"))).toMatchObject(
             [{ _tag: "Snapshot", account: { id: museId } }],
           )
@@ -730,10 +749,12 @@ describe("live wiring", () => {
         })
 
         const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
+
         // The expired default login stays visible as Unknown; the valid extra
         // account still reads.
         expect(readings).toHaveLength(2)
         const [expired, reading] = readings
+
         expect(expired).toEqual({
           _tag: "Unknown",
           account: {
@@ -801,8 +822,10 @@ describe("live wiring", () => {
         })
 
         const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
+
         expect(readings).toHaveLength(2)
         const [first, second] = readings
+
         expect(first).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
         expect(second).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
 
@@ -825,6 +848,7 @@ describe("live wiring", () => {
       const fs = yield* FileSystem.FileSystem
       const home = yield* fs.makeTempDirectoryScoped()
       const cache = yield* fs.makeTempDirectoryScoped()
+
       yield* fs.makeDirectory(`${home}/.codex`, { recursive: true })
       yield* fs.writeFileString(`${home}/.codex/auth.json`, JSON.stringify(codexCredentials))
       yield* fs.makeDirectory(`${home}/extra-pi`, { recursive: true })
@@ -861,6 +885,7 @@ describe("live wiring", () => {
 
       expect(readings).toHaveLength(1)
       const [reading] = readings
+
       expect(reading?._tag).toBe("Snapshot")
 
       if (reading?._tag !== "Snapshot") return
@@ -909,6 +934,7 @@ describe("live wiring", () => {
       expect(keychain.calls.count).toBe(1)
       expect(readings).toHaveLength(1)
       const [reading] = readings
+
       expect(reading).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
 
       if (reading?._tag !== "Snapshot") return
@@ -933,6 +959,7 @@ describe("live wiring", () => {
         })
 
         const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
+
         expect(readings).toHaveLength(1)
         expect(readings[0]).toEqual({
           _tag: "Unknown",
@@ -956,6 +983,7 @@ describe("live wiring", () => {
         })
 
         const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
+
         expect(readings).toHaveLength(1)
         expect(readings[0]).toMatchObject({
           _tag: "Unknown",
@@ -975,6 +1003,7 @@ describe("live wiring", () => {
         })
 
         const readings = yield* allLive().pipe(Effect.provide(usage), Effect.provide(provider))
+
         expect(readings).toEqual([])
         const diagnoses = yield* Effect.flatMap(Usage, (service) => service.sources()).pipe(
           Effect.provide(usage),
@@ -1009,6 +1038,7 @@ describe("live wiring", () => {
           const serviceIndex = command.args.indexOf("-s")
           const service = serviceIndex >= 0 ? (command.args[serviceIndex + 1] ?? "") : ""
           const writeToken = command.args.includes("-w")
+
           securityCalls.push({ service, writeToken })
           const val = keychainItems[service]
 
@@ -1079,6 +1109,7 @@ describe("live wiring", () => {
         const fs = yield* FileSystem.FileSystem
         const home = yield* fs.makeTempDirectoryScoped()
         const cache = yield* fs.makeTempDirectoryScoped()
+
         yield* fs.makeDirectory(`${home}/.config/muse`, { recursive: true })
         yield* fs.writeFileString(
           `${home}/.config/muse/auth.json`,
@@ -1229,11 +1260,13 @@ describe("live wiring", () => {
           const service = yield* Usage
 
           const firstReadings = yield* service.all({ refresh: true })
+
           expect(firstReadings[0]).toMatchObject({ _tag: "Unknown", reason: "auth-expired" })
           const initialCount = keychain.calls.count
 
           // Next all() should rediscover because 401 dropped the kept credential
           const secondReadings = yield* service.all({ refresh: true })
+
           expect(keychain.calls.count).toBeGreaterThan(initialCount)
           expect(secondReadings[0]).toMatchObject({ _tag: "Snapshot", via: "endpoint" })
         }).pipe(
@@ -1269,11 +1302,13 @@ describe("live wiring", () => {
           const service = yield* Usage
 
           const firstReadings = yield* service.all()
+
           expect(firstReadings[0]).toMatchObject({ _tag: "Snapshot", via: "endpoint" })
           expect(keychain.calls.count).toBe(1)
 
           // Second call should reuse discovered credential, count stays 1
           const secondReadings = yield* service.all()
+
           expect(keychain.calls.count).toBe(1)
           expect(secondReadings[0]).toMatchObject({ _tag: "Snapshot", via: "endpoint" })
         }).pipe(
@@ -1305,6 +1340,7 @@ describe("live wiring", () => {
 
           yield* service.all()
           const callsAfterFirst = securityCalls.length
+
           expect(callsAfterFirst).toBeGreaterThan(0)
 
           // Second call should reuse the missing credential diagnosis, no new security calls
@@ -1322,11 +1358,13 @@ describe("live wiring", () => {
         const home = yield* fs.makeTempDirectoryScoped()
         const cache = yield* fs.makeTempDirectoryScoped()
         const gemini = `${home}/.gemini`
+
         yield* fs.makeDirectory(`${gemini}/antigravity-cli`, { recursive: true })
         const jwt = (sub: string) =>
           `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.sig`
 
         const tokenPath = `${gemini}/antigravity-cli/antigravity-oauth-token`
+
         yield* fs.writeFileString(tokenPath, JSON.stringify({ id_token: jwt("sub-one") }))
 
         const usage = Usage.layer().pipe(
@@ -1348,11 +1386,13 @@ describe("live wiring", () => {
         yield* Effect.gen(function* () {
           const service = yield* Usage
           const first = yield* service.all()
+
           expect(first.some((reading) => reading.account.id === "google-antigravity:sub-one")).toBe(
             true,
           )
           yield* fs.writeFileString(tokenPath, JSON.stringify({ id_token: jwt("sub-two-longer") }))
           const second = yield* service.all()
+
           expect(
             second.some((reading) => reading.account.id === "google-antigravity:sub-two-longer"),
           ).toBe(true)
@@ -1369,6 +1409,7 @@ describe("live wiring", () => {
         const cache = yield* fs.makeTempDirectoryScoped()
         const codexDir = `${home}/.codex`
         const authFile = `${codexDir}/auth.json`
+
         yield* fs.makeDirectory(codexDir, { recursive: true })
         yield* fs.writeFileString(
           authFile,
@@ -1404,6 +1445,7 @@ describe("live wiring", () => {
 
           const first = yield* service.all()
           const codexReading1 = first.find((r) => r.account.id.startsWith("openai:"))
+
           expect(codexReading1?.account.id).toBe("openai:org-first")
 
           // Edit the file with a different token/account
@@ -1419,6 +1461,7 @@ describe("live wiring", () => {
 
           const second = yield* service.all()
           const codexReading2 = second.find((r) => r.account.id.startsWith("openai:"))
+
           expect(codexReading2?.account.id).toBe("openai:org-second")
         }).pipe(
           Effect.provide(usage),
@@ -1433,6 +1476,7 @@ describe("live wiring", () => {
         const cache = yield* fs.makeTempDirectoryScoped()
         const codexDir = `${home}/.codex`
         const authFile = `${codexDir}/auth.json`
+
         yield* fs.makeDirectory(codexDir, { recursive: true })
         yield* fs.writeFileString(
           authFile,

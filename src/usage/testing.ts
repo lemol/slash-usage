@@ -50,6 +50,7 @@ export const testCacheLayer = (directory: string) =>
       for (const source of account.sources) {
         const key = JSON.stringify(source)
         const entry = bySource.get(key) ?? { source, accounts: [] }
+
         entry.accounts.push(account)
         bySource.set(key, entry)
       }

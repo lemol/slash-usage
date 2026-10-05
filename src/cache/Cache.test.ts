@@ -100,9 +100,11 @@ describe("freshness", () => {
     run(() =>
       Effect.gen(function* () {
         const { calls, fetch } = counter()
+
         yield* read(fetch)
         yield* TestClock.adjust("4 minutes")
         const reading = yield* read(fetch)
+
         expect(calls.count).toBe(1)
         expect(reading).toMatchObject({ _tag: "Snapshot", stale: false })
       }),
@@ -114,6 +116,7 @@ describe("freshness", () => {
         yield* read(counter(0.1).fetch)
         yield* TestClock.adjust("5 minutes")
         const { calls, fetch } = counter(0.2)
+
         expect(used(yield* read(fetch))).toBe(0.2)
         expect(used(yield* read(fetch))).toBe(0.2)
         expect(calls.count).toBe(1)
@@ -126,6 +129,7 @@ describe("freshness", () => {
         yield* read(counter().fetch)
         yield* TestClock.adjust("1 minute")
         const { calls, fetch } = counter()
+
         yield* read(fetch, { maxAge: "30 seconds" })
         expect(calls.count).toBe(1)
       }),
@@ -136,6 +140,7 @@ describe("freshness", () => {
       Effect.gen(function* () {
         yield* read(counter(0.1).fetch)
         const { calls, fetch } = counter(0.2)
+
         expect(used(yield* read(fetch, { refresh: true }))).toBe(0.2)
         expect(calls.count).toBe(1)
       }),
@@ -152,6 +157,7 @@ describe("freshness", () => {
 
         const cache = yield* Cache
         const reading = yield* cache.read(merged, counter().fetch)
+
         expect(reading.account).toEqual(merged)
       }),
     ))
@@ -160,8 +166,10 @@ describe("freshness", () => {
     run((directory) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
+
         yield* fs.writeFileString(`${directory}/openai.acct-1.json`, "{ not json")
         const { calls, fetch } = counter()
+
         expect(used(yield* read(fetch))).toBe(0.5)
         expect(calls.count).toBe(1)
       }),
@@ -209,6 +217,7 @@ describe("stale fallback", () => {
         yield* TestClock.adjust("10 minutes")
         yield* read(failing(new ReadError({ reason: "unreachable", detail: "" })).fetch)
         const { calls, fetch } = counter()
+
         yield* read(fetch)
         expect(calls.count).toBe(1)
       }),
@@ -226,6 +235,7 @@ describe("back-off", () => {
         yield* TestClock.adjust("4 minutes")
         const { calls, fetch } = counter()
         const reading = yield* read(fetch, { refresh: true })
+
         expect(calls.count).toBe(0)
         expect(reading).toMatchObject({
           _tag: "Unknown",
@@ -245,6 +255,7 @@ describe("back-off", () => {
         yield* TestClock.adjust("10 minutes")
         yield* read(failing(rateLimited()).fetch)
         const reading = yield* read(counter().fetch)
+
         expect(reading).toMatchObject({ _tag: "Snapshot", stale: true })
         expect(used(reading)).toBe(0.7)
       }),
@@ -258,6 +269,7 @@ describe("back-off", () => {
           Effect.gen(function* () {
             yield* TestClock.adjust(Duration.minutes(minutes - 1))
             const blocked = failing(rateLimited())
+
             yield* read(blocked.fetch)
             expect(blocked.calls.count).toBe(0)
             yield* TestClock.adjust("1 minute")
@@ -282,6 +294,7 @@ describe("back-off", () => {
         yield* read(failing(rateLimited(Duration.seconds(90))).fetch)
         yield* TestClock.adjust("89 seconds")
         const { calls, fetch } = counter()
+
         yield* read(fetch)
         expect(calls.count).toBe(0)
         yield* TestClock.adjust("1 second")
@@ -295,6 +308,7 @@ describe("back-off", () => {
       Effect.gen(function* () {
         yield* read(failing(new ReadError({ reason: "unreachable", detail: "" })).fetch)
         const { calls, fetch } = counter()
+
         yield* read(fetch)
         expect(calls.count).toBe(1)
       }),
@@ -327,6 +341,7 @@ describe("lock", () => {
       Effect.gen(function* () {
         yield* writeLock(directory, 4242, start)
         const { calls, fetch } = counter()
+
         expect(used(yield* read(fetch))).toBe(0.5)
         expect(calls.count).toBe(1)
       }),
@@ -338,6 +353,7 @@ describe("lock", () => {
         Effect.gen(function* () {
           yield* writeLock(directory, 4242, "2026-10-02T11:00:00Z")
           const { calls, fetch } = counter()
+
           yield* read(fetch)
           expect(calls.count).toBe(1)
         }),
@@ -351,6 +367,7 @@ describe("lock", () => {
           yield* writeLock(directory, 4242, DateTime.formatIso(yield* DateTime.now))
           const { calls, fetch } = counter()
           const reading = yield* read(fetch)
+
           expect(calls.count).toBe(0)
           expect(reading).toMatchObject({ _tag: "Unknown", reason: "unreachable" })
         }),
@@ -372,6 +389,7 @@ describe("record", () => {
         yield* record({ ...snapshotAt(yield* DateTime.now, 0.4), via: "passive" })
         const { calls, fetch } = counter()
         const reading = yield* read(fetch)
+
         expect(calls.count).toBe(0)
         expect(reading).toMatchObject({ via: "passive", stale: false })
         expect(used(reading)).toBe(0.4)

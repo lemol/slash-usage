@@ -28,6 +28,7 @@ describe("Reading", () => {
     }
 
     const decoded = roundTrip(snapshot)
+
     expect(decoded._tag).toBe("Snapshot")
     expect(Schema.encodeSync(codec)(decoded)).toEqual(Schema.encodeSync(codec)(snapshot))
   })

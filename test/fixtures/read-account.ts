@@ -29,6 +29,7 @@ const fetch = Effect.gen(function* () {
 const program = Effect.gen(function* () {
   yield* Effect.sleep(Math.max(0, Number(startAt) - Date.now()))
   const reading = yield* (yield* Cache).read(account, fetch)
+
   console.log(JSON.stringify(Schema.encodeSync(Schema.toCodecJson(Reading))(reading)))
 })
 

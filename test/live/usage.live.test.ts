@@ -303,6 +303,7 @@ describeLive("live accounts", () => {
 
     const readings: ReadonlyArray<Reading> = await allLive
     const rows = readings.filter((reading) => reading.account.id === `openai:${codex}`)
+
     expect(rows).toHaveLength(1)
     expect(rows[0]?.account.sources.map((source) => source._tag).toSorted()).toEqual([
       "codex",

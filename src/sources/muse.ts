@@ -257,6 +257,7 @@ const readMuseAuth = Effect.fnUntraced(function* (options?: MuseOptions) {
         authFilePath = path.join(sourceConfigDir, "auth.json")
       } else {
         const home = yield* Config.NonEmptyString("HOME").pipe(Effect.mapError(configError))
+
         sourceConfigDir = path.join(home, ".config", "muse")
         authFilePath = path.join(sourceConfigDir, "auth.json")
       }
@@ -546,6 +547,7 @@ export class Muse extends Context.Service<
 
         if (decoded.subs_usage?.weekly !== undefined) {
           const w = decoded.subs_usage.weekly
+
           windows.push({
             span: "week",
             usedRatio: usedRatio(w.used_percent, "percent"),

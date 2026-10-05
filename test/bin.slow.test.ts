@@ -54,18 +54,21 @@ const run = async (args: ReadonlyArray<string>, stdin?: string, seed?: (home: st
 describe("the slash-usage executable (slow tier)", () => {
   test("runs and exits 0 with no accounts", async () => {
     const { code, stdout } = await run([])
+
     expect(code).toBe(0)
     expect(stdout).toContain("No accounts found.")
   }, 60_000)
 
   test("--json prints a Reading array", async () => {
     const { code, stdout } = await run(["--json"])
+
     expect(code).toBe(0)
     expect(JSON.parse(stdout)).toEqual([])
   }, 60_000)
 
   test("--sources names every default location", async () => {
     const { code, stdout } = await run(["--sources"])
+
     expect(code).toBe(0)
     expect(stdout).toContain("claude-code")
     expect(stdout).toContain("codex")

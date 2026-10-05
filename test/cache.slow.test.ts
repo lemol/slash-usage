@@ -10,6 +10,7 @@ test("two processes reading one account at once fetch it once", async () => {
 
   try {
     const fetchLog = join(directory, "fetches.log")
+
     writeFileSync(fetchLog, "")
     // Both start reading at the same moment, well after both have booted.
     const startAt = String(Date.now() + 1000)
@@ -30,6 +31,7 @@ test("two processes reading one account at once fetch it once", async () => {
 
     expect(readFileSync(fetchLog, "utf8").trim().split("\n")).toHaveLength(1)
     const [first, second] = outputs
+
     expect(first._tag).toBe("Snapshot")
     // The second process waited for the lock and took the first one's snapshot.
     expect(second).toEqual(first)

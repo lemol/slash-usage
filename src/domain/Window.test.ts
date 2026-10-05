@@ -11,6 +11,7 @@ describe("classifySpan", () => {
   test("goes by the duration, not by which field reported it", () => {
     // Codex's "primary" window is often the weekly one.
     const primary = { windowDurationMins: 10080 }
+
     expect(classifySpan(Duration.minutes(primary.windowDurationMins))).toBe("week")
   })
 
@@ -21,6 +22,7 @@ describe("classifySpan", () => {
   test("keeps any other duration as it is", () => {
     for (const duration of [Duration.minutes(60), Duration.days(1), Duration.days(27)]) {
       const span = classifySpan(duration)
+
       expect(Duration.isDuration(span)).toBe(true)
       expect(Duration.equals(span as Duration.Duration, duration)).toBe(true)
     }
@@ -61,6 +63,7 @@ describe("Window", () => {
     ]) {
       const json = JSON.parse(JSON.stringify(Schema.encodeSync(codec)(window)))
       const decoded = Schema.decodeUnknownSync(codec)(json)
+
       expect(Schema.encodeSync(codec)(decoded)).toEqual(Schema.encodeSync(codec)(window))
     }
   })

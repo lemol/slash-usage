@@ -45,6 +45,7 @@ const full = {
 describe("config file schema", () => {
   test("an empty object is an empty config", () => {
     const resolved = resolveConfig({})
+
     expect(resolved).toEqual(emptyConfig)
     expect(resolved.names.size).toBe(0)
     expect(resolved.hidden.size).toBe(0)
@@ -52,6 +53,7 @@ describe("config file schema", () => {
 
   test("names, hidden accounts and extra sources resolve", () => {
     const resolved = resolveConfig(full)
+
     expect(resolved.names.get("anthropic:org-123")).toBe("work")
     expect(resolved.names.get("openai:acct-456")).toBe("personal")
     expect([...resolved.hidden].toSorted()).toEqual([
@@ -89,6 +91,7 @@ describe("config file schema", () => {
 
   test("new-source extras default to empty lists", () => {
     const resolved = resolveConfig({})
+
     expect(resolved.extraMuse).toEqual([])
     expect(resolved.extraCursor).toEqual([])
     expect(resolved.extraAntigravity).toEqual([])
@@ -102,6 +105,7 @@ describe("config file schema", () => {
 
   test("a hidden account without a name is still hidden", () => {
     const resolved = resolveConfig({ accounts: { "openai:acct-9": { hidden: true } } })
+
     expect([...resolved.hidden]).toEqual(["openai:acct-9"])
     expect(resolved.names.size).toBe(0)
   })
@@ -113,6 +117,7 @@ describe("loadConfig", () => {
       Effect.gen(function* () {
         const directory = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped()
         const resolved = yield* loadConfig({ path: `${directory}/config.json` })
+
         expect(resolved).toEqual(emptyConfig)
       }),
     ))
@@ -123,8 +128,10 @@ describe("loadConfig", () => {
         const fs = yield* FileSystem.FileSystem
         const directory = yield* fs.makeTempDirectoryScoped()
         const path = `${directory}/config.json`
+
         yield* fs.writeFileString(path, JSON.stringify(full))
         const resolved = yield* loadConfig({ path })
+
         expect(resolved.names.get("anthropic:org-123")).toBe("work")
         expect([...resolved.hidden].toSorted()).toEqual([
           "anthropic:org-123",
@@ -145,6 +152,7 @@ describe("loadConfig", () => {
         const badJson = `${directory}/bad.json`
         const badValue = `${directory}/bad-value.json`
         const badId = `${directory}/bad-id.json`
+
         yield* fs.writeFileString(badJson, "{ not json")
         yield* fs.writeFileString(
           badValue,
@@ -154,6 +162,7 @@ describe("loadConfig", () => {
 
         for (const path of [badJson, badValue, badId]) {
           const result = yield* Effect.result(loadConfig({ path }))
+
           expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "ConfigError" } })
 
           if (result._tag === "Failure" && result.failure instanceof ConfigError) {
@@ -171,8 +180,10 @@ describe("loadConfig", () => {
         const fs = yield* FileSystem.FileSystem
         const directory = yield* fs.makeTempDirectoryScoped()
         const path = `${directory}/config.json`
+
         yield* fs.writeFileString(path, JSON.stringify({ accounts: { "unknown:acct-1": {} } }))
         const result = yield* Effect.result(loadConfig({ path }))
+
         expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "ConfigError" } })
       }),
     ))
