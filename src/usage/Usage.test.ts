@@ -398,11 +398,13 @@ describe("live wiring", () => {
     readonly cursorKeychain?: string
     readonly http?: Layer.Layer<HttpClient.HttpClient>
     readonly config?: (home: string) => unknown
+    readonly home?: string
+    readonly cache?: string
   }) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
-      const home = yield* fs.makeTempDirectoryScoped()
-      const cache = yield* fs.makeTempDirectoryScoped()
+      const home = options.home ?? (yield* fs.makeTempDirectoryScoped())
+      const cache = options.cache ?? (yield* fs.makeTempDirectoryScoped())
 
       for (const [rel, raw] of Object.entries(options.files?.(home) ?? {})) {
         const full = `${home}/${rel}`
@@ -434,7 +436,7 @@ describe("live wiring", () => {
         Layer.provide(BunServices.layer),
       )
 
-      return { home, usage, provider }
+      return { home, cache, usage, provider }
     })
 
   const sourcesLive = () => Effect.flatMap(Usage, (service) => service.sources())
@@ -631,6 +633,94 @@ describe("live wiring", () => {
           ).toMatchObject([{ _tag: "Snapshot", stale: true }])
           expect(muse.requests).toHaveLength(2)
         }).pipe(Effect.provide(usage), Effect.provide(provider))
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("a failed read keeps the auth file's email, so the row is Unknown under it", () =>
+      Effect.gen(function* () {
+        const { subs_usage: _, ...withoutUsage } = museKey
+        const muse = fakeHttp([
+          { body: withoutUsage },
+          { body: withoutUsage },
+          { body: withoutUsage },
+        ])
+
+        const { usage, provider, home } = yield* live({
+          files: museAuth,
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+          muse: muse.layer,
+          museKeychain,
+        })
+
+        const readings = yield* museReadings({ allowKeychain: true }).pipe(
+          Effect.provide(usage),
+          Effect.provide(provider),
+        )
+
+        expect(readings).toEqual([
+          {
+            _tag: "Unknown",
+            account: { id: museId, sources: [{ _tag: "muse", configDir: `${home}/.config/muse` }] },
+            reason: "unsupported-plan",
+            detail: "Muse reported no quota windows",
+          },
+        ])
+        const diagnoses = yield* Effect.flatMap(Usage, (service) =>
+          service.sources({ allowKeychain: true }),
+        ).pipe(Effect.provide(usage), Effect.provide(provider))
+
+        const diagnosis = diagnoses.find(
+          (candidate) =>
+            candidate.source._tag === "muse" &&
+            candidate.source.configDir === `${home}/.config/muse`,
+        )
+
+        expect(diagnosis?.accounts.map((account) => account.id)).toEqual([museId])
+        expect(diagnosis?.failures.map((failure) => failure.reason)).toEqual(["unsupported-plan"])
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
+
+    test("a key response without subs_usage serves the last snapshot as stale", () =>
+      Effect.gen(function* () {
+        // Muse's key endpoint omits subs_usage once the quota is spent. A new
+        // process must still name the account, so the cache serves the last
+        // observed windows instead of a row under a fallback id.
+        const { subs_usage: _, ...withoutUsage } = museKey
+        const first = yield* live({
+          files: museAuth,
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+          muse: fakeHttp([{ body: museKey }, { body: museKey }]).layer,
+          museKeychain,
+        })
+
+        const fresh = yield* museReadings({ allowKeychain: true }).pipe(
+          Effect.provide(first.usage),
+          Effect.provide(first.provider),
+        )
+
+        expect(fresh).toMatchObject([{ _tag: "Snapshot", account: { id: museId }, stale: false }])
+        const second = yield* live({
+          home: first.home,
+          cache: first.cache,
+          anthropic: fakeHttp([]).layer,
+          openai: fakeHttp([]).layer,
+          muse: fakeHttp([{ body: withoutUsage }, { body: withoutUsage }]).layer,
+          museKeychain,
+        })
+
+        const readings = yield* museReadings({ allowKeychain: true }).pipe(
+          Effect.provide(second.usage),
+          Effect.provide(second.provider),
+        )
+
+        expect(readings).toMatchObject([
+          {
+            _tag: "Snapshot",
+            account: { id: museId },
+            stale: true,
+            windows: [{ span: "5h" }, { span: "week" }],
+          },
+        ])
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
   })
 

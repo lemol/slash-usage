@@ -185,15 +185,26 @@ when it delivers: the recorded shape, the identity field, the token location
   minutes for the person to answer, and is shared for a minute so a run reads
   the item once. macOS itself shows that one read's dialog twice when the
   person clicks "Allow"; "Always Allow" ends both. Never the refresh token.
-- **Identity:** `user_email` in the key response (§0.1).
+- **Identity:** `user_email` in the key response (§0.1). A login whose key
+  read fails keeps the auth file's `user_email` as its id, so the account
+  stays the same and a failed fetch serves the last snapshot as stale.
 - **Endpoint:** `POST https://api.meta.ai/muse-code/key` as above, Bearer
   login, redirects refused so the token only reaches that host.
   `subs_usage.window` is the rolling window and `subs_usage.weekly` the
   weekly one; resets arrive as epoch seconds; `subs_tier_name` is the plan.
 - **No windows:** an inactive subscription (`is_subs_active` false) or an
   API-key login carries no subscription and is `Unknown{unsupported-plan}`.
-- There is no machine-readable quota command (the TUI `/usage` shows session
-  cost only) and no files path.
+  An active subscription also comes back without `subs_usage` while its
+  weekly quota is spent: on 2026-10-11 it did, minutes after the TUI
+  recorded a `quota_hit`, and the field returned after the 2026-10-12 weekly
+  reset. The client (1.4.4) types the field as
+  optional; its other source of usage is a `subscription` event on model
+  streams, which slash-usage does not open. That read is
+  `unsupported-plan` too, and the cache serves the last snapshot.
+- There is no machine-readable quota command and no files path. The TUI
+  `/usage` (1.4.4) shows session tokens and a subscription block fed by the
+  same key response; when that response omits `subs_usage`, the block reads
+  "Currently unavailable" (seen 2026-10-11).
 
 ### `cursor`
 

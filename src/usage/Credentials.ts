@@ -657,18 +657,22 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
       const accounts: Account[] = []
       const failures: ReadError[] = []
 
+      // A login that cannot be read now still names its account by the auth
+      // file's email, so the row keeps its id and the cache can serve it.
+      const byAuthEmail = (failure: ReadError, museSource: typeof source) =>
+        Effect.gen(function* () {
+          const email = yield* museAuthEmail(configDir === undefined ? undefined : { configDir })
+
+          if (Option.isNone(email)) return yield* failure
+
+          failures.push(failure)
+
+          return { id: makeAccountId("muse", email.value), sources: [museSource] } satisfies Account
+        })
+
       if (outcome._tag === "Failure" && outcome.failure.reason === "needs-approval") {
-        const failure = outcome.failure
-        const email = yield* museAuthEmail(configDir === undefined ? undefined : { configDir })
-
-        if (Option.isSome(email)) failures.push(failure)
-
         yield* resolveLogin(
-          Option.match(email, {
-            onSome: (value) =>
-              Effect.succeed<Account>({ id: makeAccountId("muse", value), sources: [source] }),
-            onNone: () => Effect.fail(failure),
-          }),
+          byAuthEmail(outcome.failure, source),
           "muse",
           source,
           accounts,
@@ -680,7 +684,10 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
         const { credential, source: museSource } = outcome.success
 
         yield* resolveLogin(
-          Effect.map(providers.muse.read(credential, museSource), (snapshot) => snapshot.account),
+          providers.muse.read(credential, museSource).pipe(
+            Effect.map((snapshot) => snapshot.account),
+            Effect.catch((failure) => byAuthEmail(failure, museSource)),
+          ),
           "muse",
           museSource,
           accounts,
