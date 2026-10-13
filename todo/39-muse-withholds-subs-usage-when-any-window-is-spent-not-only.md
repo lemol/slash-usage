@@ -34,3 +34,23 @@ That is too narrow.
    likely cause is a spent window. Options: keep `unsupported-plan`, use
    `rate-limited` without recording a back-off, or add a reason. The
    stale-reason task makes this visible in the table, so the choice matters.
+
+## Comments
+
+### @lemol at 2026-10-13 03:50:33 +00:00
+
+Per-model pools ruled out (2026-10-13 ~03:50Z): one question on `muse-spark-1.3` (~33.5k tokens) moved the same window from 5h 4% to 5% (still resetting 4:45 AM local = 08:45Z), and the week stayed at 4%. Spark and wonder share one pool. So the week dropping from 28% to 4% before its 2026-10-19 reset was a server-side reset or recompute of the weekly counter, not a different pool. Only `muse-spark-1.3-contributor` appears not to count.
+
+### @lemol at 2026-10-13 03:48:14 +00:00
+
+Back at 2026-10-13T03:47Z: `slash-usage muse --refresh --allow-keychain` reads fresh (plan "Muse Code Everyday Usage", 5h 4% resetting 08:45:53Z, week 4% resetting 2026-10-19T00:00Z). The person asked Muse one question (muse-wonder-1.0, ~33.5k tokens) at ~03:45Z. Before that, Muse's `/usage` said "Currently unavailable"; after it, `/usage` and the key endpoint both show usage.
+
+What the session logs show:
+- Sessions until the 17:13Z 429 used `muse-spark-1.3`. Every session from 21:00Z on 10-12 to 02:27Z on 10-13 used only `muse-spark-1.3-contributor`, with heavy use and no 429.
+- The new 5h window resets exactly 5h after the question, so no window was open before it. The contributor sessions did not count against this subscription, at least not its 5h window.
+
+Working hypothesis: the key endpoint returns `subs_usage` only while a window is open and has room. It was missing on 10-11 (week spent), presumably from 17:13Z (5h spent), and from 20:45Z until 03:45Z (window reset, nothing counted since). The probe in step 1 should test the "no open window" case: wait past a 5h reset with nothing counted, read the key endpoint, then make one counted call and read again.
+
+Not explained: the week went from 28% (10-12 03:34Z) to 4% with its reset still 2026-10-19T00:00Z. Either the server reset or recomputed the weekly counter, or the pools differ by model (spark then, wonder now). Worth checking which model's call opens the window.
+
+For step 3: if "no open window" causes the omission, the honest reading is "no window in progress", not a spent quota. That points away from `rate-limited`.
