@@ -30,3 +30,9 @@ them.
 4. CLI: the table's via column reads `endpoint (stale: unsupported-plan)`;
    `--json` carries the full detail.
 5. Tests: `Cache.test.ts` (stale keeps reason and detail), `format.test.ts`.
+
+## Comments
+
+### @lemol at 2026-10-15 16:58:50 +00:00
+
+Controller, loop 01M507YGH9RJ79K47Q6ZQKSV32 (2026-10-15): the setup leaves `bun.lock` modified in every worktree because the committed lock is stale. That is task 40, running beside this one. Do not commit `bun.lock` here; restore it (`git checkout bun.lock`) before you commit.
