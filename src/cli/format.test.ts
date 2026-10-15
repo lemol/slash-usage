@@ -100,6 +100,38 @@ describe("formatTable", () => {
     expect(lines[1]).toContain("endpoint (stale: unsupported-plan)")
   })
 
+  test("a window past its reset shows unknown usage and reset", () => {
+    const expired: Reading = {
+      ...snapshot,
+      windows: [
+        { span: "5h", usedRatio: 0.84, resetsAt: DateTime.makeUnsafe("2026-10-02T05:52:00Z") },
+      ],
+    }
+
+    const lines = formatTable([expired], now).split("\n")
+
+    expect(lines[1]).not.toContain("84%")
+    expect(lines[1]).toMatch(/5h\s+-\s+reset\s/)
+    expect(lines[1]).not.toContain("due")
+  })
+
+  test("an expired window in a stale row keeps its stale via", () => {
+    const expiredStale: Reading = {
+      ...snapshot,
+      stale: true,
+      failure: { reason: "unsupported-plan", detail: "Muse reported no quota windows" },
+      windows: [
+        { span: "5h", usedRatio: 0.84, resetsAt: DateTime.makeUnsafe("2026-10-02T05:52:00Z") },
+      ],
+    }
+
+    const lines = formatTable([expiredStale], now).split("\n")
+
+    expect(lines[1]).toContain("endpoint (stale: unsupported-plan)")
+    expect(lines[1]).not.toContain("84%")
+    expect(lines[1]).toMatch(/5h\s+-\s+reset\s/)
+  })
+
   test("no accounts explains itself", () => {
     expect(formatTable([], now)).toBe("No accounts found.")
   })
@@ -224,6 +256,21 @@ describe("readingsJson", () => {
 
     expect(parsed).toHaveLength(1)
     expect(parsed[0]).toMatchObject({ _tag: "Unknown", reason: "auth-expired" })
+  })
+
+  test("--json keeps an expired window as observed", () => {
+    const expired: Reading = {
+      ...snapshot,
+      windows: [
+        { span: "5h", usedRatio: 0.84, resetsAt: DateTime.makeUnsafe("2026-10-02T05:52:00Z") },
+      ],
+    }
+
+    const parsed = JSON.parse(readingsJson([expired])) as Array<Record<string, unknown>>
+
+    expect(parsed[0]).toMatchObject({
+      windows: [{ span: "5h", usedRatio: 0.84, resetsAt: "2026-10-02T05:52:00.000Z" }],
+    })
   })
 })
 

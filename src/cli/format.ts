@@ -66,7 +66,10 @@ const table = (
 /**
  * `slash-usage [account]`: one row per window, in discovery order. An
  * `Unknown` row shows its reason where the window would be; a stale row marks
- * its `via` with the failure's reason and keeps the snapshot's age.
+ * its `via` with the failure's reason and keeps the snapshot's age. A window
+ * past its reset shows `-` for used and `reset` for resets-in: its usage is
+ * unknown once `resetsAt` is reached, not the snapshot's old value. `--json`
+ * keeps the snapshot as observed.
  */
 export const formatTable = (readings: ReadonlyArray<ReadingValue>, now: DateTime.Utc): string => {
   if (readings.length === 0) return "No accounts found."
@@ -98,14 +101,20 @@ export const formatTable = (readings: ReadonlyArray<ReadingValue>, now: DateTime
           ? formatSpan(window.span)
           : `${formatSpan(window.span)} (${window.scope})`
 
+      const expired =
+        window.resetsAt !== undefined &&
+        DateTime.toEpochMillis(window.resetsAt) <= DateTime.toEpochMillis(now)
+
+      const used = expired ? "-" : formatPercent(window.usedRatio)
+
       const resets =
         window.resetsAt === undefined
           ? "-"
-          : DateTime.toEpochMillis(window.resetsAt) <= DateTime.toEpochMillis(now)
-            ? "due"
+          : expired
+            ? "reset"
             : formatDuration(DateTime.toEpochMillis(window.resetsAt) - DateTime.toEpochMillis(now))
 
-      rows.push([account, plan, span, formatPercent(window.usedRatio), resets, via, age])
+      rows.push([account, plan, span, used, resets, via, age])
     }
   }
 

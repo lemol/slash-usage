@@ -114,8 +114,11 @@ slash-usage observe --from claude-statusline
 ```
 
 An `Unknown` row shows its reason; a stale row says so with the failure's reason
-(`endpoint (stale: unsupported-plan)`) and its age; `--json` carries the
-reason and detail. Exit 0
+(`endpoint (stale: unsupported-plan)`) and its age; a window whose `resetsAt`
+is at or before now shows `-` for used and `reset` for resets-in, because its
+usage is unknown once the reset is reached — neither 0% nor the snapshot's old
+value. `--json` carries the reason and detail and keeps the snapshot as observed
+(`resetsAt` lets the consumer judge), so the cache stays a record of observations. Exit 0
 whenever the command ran, even if every account is unknown.
 
 ## 7. Testing

@@ -228,7 +228,10 @@ describe("observeStatusline", () => {
         const text = yield* report({})
 
         expect(text).toContain("passive")
-        expect(text).toContain("37.5%")
+        // The fixture's resets (2026-09-16/20) predate the test clock
+        // (2026-10-03), so its windows render expired: unknown usage.
+        expect(text).toContain("reset")
+        expect(text).not.toContain("37.5%")
       }),
       fakes,
     ))
