@@ -1,4 +1,5 @@
 gate: bun run check
+setup: bun install
 ignoreCheckout:
   - todo/**
 review:
