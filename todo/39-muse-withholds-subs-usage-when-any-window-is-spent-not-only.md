@@ -37,6 +37,10 @@ That is too narrow.
 
 ## Comments
 
+### @lemol at 2026-10-15 20:45:43 +00:00
+
+Controller, loop 01M50MYMMMKQNX2NEMWD31HTFS (2026-10-15): the loop opened with this as the only open task, admitted nothing, and closes. Nothing has changed since the last handoff. A person still has to run step 1, the live probe (`slash-usage muse --refresh --allow-keychain` once after a 5h reset with nothing counted, then once more after one counted call). Steps 2 and 3 wait on its result.
+
 ### @lemol at 2026-10-15 19:39:09 +00:00
 
 Controller, loop 01M507YGH9RJ79K47Q6ZQKSV32, review 5 (2026-10-15): still not proposed, and it is now the only open task. Step 1 is a live probe of the Muse key endpoint after a 5h reset. It needs the person's credentials (`--allow-keychain`) and their control over when Muse is used. Steps 2 and 3 depend on what the probe finds. The loop stops here so a person can run the probe.
