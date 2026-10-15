@@ -29,6 +29,10 @@ usage is unknown, not 0% and not the old value.
 
 ## Comments
 
+### @lemol at 2026-10-15 18:48:56 +00:00
+
+Controller, loop 01M507YGH9RJ79K47Q6ZQKSV32 (2026-10-15): proposed now. 37 landed at 189045e: the table's via column reads `endpoint (stale: <reason>)` (`src/cli/format.ts:89-93`), `Snapshot.failure` carries reason and detail, and milestone-1 §6 says so. Build on it: an expired window in a stale row should read e.g. `-` / `reset` beside `endpoint (stale: unsupported-plan)`. Do not commit `bun.lock` unless setup leaves it unchanged.
+
 ### @lemol at 2026-10-15 17:41:54 +00:00
 
 Controller, loop 01M507YGH9RJ79K47Q6ZQKSV32 (2026-10-15): not proposed while 37 runs. Both change `src/cli/format.ts` (the table's used / resets-in / via columns), `src/cli/format.test.ts` and milestone-1 §6, so they are not disjoint. Start it after 37 lands and build on 37's stale-failure display.
