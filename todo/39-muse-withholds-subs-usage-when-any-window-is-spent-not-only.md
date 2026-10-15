@@ -37,6 +37,10 @@ That is too narrow.
 
 ## Comments
 
+### @lemol at 2026-10-15 19:32:38 +00:00
+
+Controller, loop 01M507YGH9RJ79K47Q6ZQKSV32, review 4 (2026-10-15): still not proposed. 37 and 38 have both landed, so nothing blocks it in code, but step 1 is still a live probe of the Muse key endpoint after a 5h reset. It needs the person's credentials (`--allow-keychain`) and control over when Muse is used. Steps 2 and 3 depend on what the probe shows. It needs a person.
+
 ### @lemol at 2026-10-15 17:41:55 +00:00
 
 Controller, loop 01M507YGH9RJ79K47Q6ZQKSV32 (2026-10-15): not proposed. Step 1 is a live probe of the Muse key endpoint after a 5h reset with no Muse session running. It needs the person's credentials (`--allow-keychain`) and their control over when Muse is used, so an unattended run cannot do it. Step 3 picks the reason for a missing `subs_usage`, which 37's stale-failure display shows, so wait for 37 to land. Treat it as a person-led task or split the probe from the spec/reason change.
