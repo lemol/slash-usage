@@ -405,3 +405,70 @@ describe("record", () => {
       }),
     ))
 })
+
+describe("stale failure", () => {
+  test("a stale snapshot carries the reason and detail that made it stale", () =>
+    run(() =>
+      Effect.gen(function* () {
+        yield* read(counter(0.3).fetch)
+        yield* TestClock.adjust("10 minutes")
+        const reading = yield* read(
+          failing(
+            new ReadError({ reason: "unsupported-plan", detail: "Muse reported no quota windows" }),
+          ).fetch,
+        )
+
+        expect(reading).toMatchObject({
+          _tag: "Snapshot",
+          stale: true,
+          failure: { reason: "unsupported-plan", detail: "Muse reported no quota windows" },
+        })
+      }),
+    ))
+
+  test("while backing off the failure is the back-off", () =>
+    run(() =>
+      Effect.gen(function* () {
+        yield* read(counter(0.7).fetch)
+        yield* TestClock.adjust("10 minutes")
+        yield* read(failing(rateLimited()).fetch)
+        const reading = yield* read(counter().fetch)
+
+        expect(reading).toMatchObject({
+          stale: true,
+          failure: {
+            reason: "rate-limited",
+            detail: "backing off until 2026-10-02T12:15:00.000Z",
+          },
+        })
+      }),
+    ))
+
+  test("a later success clears it", () =>
+    run(() =>
+      Effect.gen(function* () {
+        yield* read(counter(0.3).fetch)
+        yield* TestClock.adjust("10 minutes")
+        yield* read(failing(new ReadError({ reason: "unreachable", detail: "ECONNREFUSED" })).fetch)
+        const reading = yield* read(counter(0.4).fetch)
+
+        expect(reading).toMatchObject({ _tag: "Snapshot", stale: false })
+        expect(reading).not.toHaveProperty("failure")
+      }),
+    ))
+
+  test("a recorded snapshot is kept without a failure", () =>
+    run(() =>
+      Effect.gen(function* () {
+        yield* (yield* Cache).record({
+          ...snapshotAt(yield* DateTime.now, 0.4),
+          stale: true,
+          failure: { reason: "unreachable", detail: "ECONNREFUSED" },
+        })
+        const reading = yield* read(counter().fetch)
+
+        expect(reading).toMatchObject({ stale: false })
+        expect(reading).not.toHaveProperty("failure")
+      }),
+    ))
+})

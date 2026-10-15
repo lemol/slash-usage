@@ -6,16 +6,6 @@ import { Window } from "./Window.ts"
 export const Via = Schema.Literals(["cli", "endpoint", "files", "passive"])
 export type Via = typeof Via.Type
 
-/** An account's windows as observed at `observedAt`. A stale snapshot keeps its original time. */
-export const Snapshot = Schema.TaggedStruct("Snapshot", {
-  account: Account,
-  windows: Schema.Array(Window),
-  observedAt: Schema.DateTimeUtc,
-  via: Via,
-  stale: Schema.Boolean,
-})
-export type Snapshot = typeof Snapshot.Type
-
 /**
  * Why an account could not be read. `needs-approval` means reading would show
  * a system prompt (a macOS Keychain password dialog) the caller has not
@@ -31,6 +21,24 @@ export const UnknownReason = Schema.Literals([
   "unreachable",
 ])
 export type UnknownReason = typeof UnknownReason.Type
+
+/** The failed fetch that made a snapshot stale. */
+export const StaleFailure = Schema.Struct({ reason: UnknownReason, detail: Schema.String })
+export type StaleFailure = typeof StaleFailure.Type
+
+/**
+ * An account's windows as observed at `observedAt`. A stale snapshot keeps its
+ * original time and carries the failure that made it stale.
+ */
+export const Snapshot = Schema.TaggedStruct("Snapshot", {
+  account: Account,
+  windows: Schema.Array(Window),
+  observedAt: Schema.DateTimeUtc,
+  via: Via,
+  stale: Schema.Boolean,
+  failure: Schema.optionalKey(StaleFailure),
+})
+export type Snapshot = typeof Snapshot.Type
 
 /** An account that could not be read, and why. */
 export const Unknown = Schema.TaggedStruct("Unknown", {

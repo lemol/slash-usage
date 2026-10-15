@@ -88,6 +88,18 @@ describe("formatTable", () => {
     expect(lines[1]).toContain("12m")
   })
 
+  test("a stale row names the failure that made it stale", () => {
+    const stale: Reading = {
+      ...snapshot,
+      stale: true,
+      failure: { reason: "unsupported-plan", detail: "Muse reported no quota windows" },
+    }
+
+    const lines = formatTable([stale], now).split("\n")
+
+    expect(lines[1]).toContain("endpoint (stale: unsupported-plan)")
+  })
+
   test("no accounts explains itself", () => {
     expect(formatTable([], now)).toBe("No accounts found.")
   })
@@ -183,6 +195,21 @@ describe("readingsJson", () => {
 
     expect(parsed).toHaveLength(1)
     expect(parsed[0]).toMatchObject({ _tag: "Snapshot", via: "endpoint", stale: false })
+  })
+
+  test("a stale reading carries its failure's reason and detail", () => {
+    const stale: Reading = {
+      ...snapshot,
+      stale: true,
+      failure: { reason: "unsupported-plan", detail: "Muse reported no quota windows" },
+    }
+
+    const parsed = JSON.parse(readingsJson([stale])) as Array<Record<string, unknown>>
+
+    expect(parsed[0]).toMatchObject({
+      stale: true,
+      failure: { reason: "unsupported-plan", detail: "Muse reported no quota windows" },
+    })
   })
 
   test("encodes Unknown readings with their reason", () => {

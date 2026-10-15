@@ -60,7 +60,9 @@ dashboards can show it, and a person can just run `slash-usage`.
   (`opus`, `sonnet`). The span is classified from the reported duration,
   never from a field's position: Codex's "primary" window is often weekly.
 - **Snapshot.** `{ account, windows, observedAt, via: "cli" | "endpoint" |
-  "files" | "passive", stale: boolean }`.
+  "files" | "passive", stale: boolean, failure?: { reason, detail } }`.
+  `failure` is present exactly when `stale` is true, with the same `reason`
+  values as `Unknown`.
 - **Reading.** `Snapshot | Unknown{ reason, detail }`, with `reason` one of
   `no-credential`, `needs-approval`, `auth-expired`, `unsupported-plan`,
   `rate-limited`, `shape-changed`, `unreachable`. `needs-approval` means the
@@ -109,8 +111,9 @@ A source offers up to three ways to read an account, tried in this order:
 Reading an account: a cached snapshot younger than `maxAge` (default 5 min)
 is returned at once. Otherwise the account's lock is taken, the cache is
 re-read (another process may just have fetched), and the fetch order above
-runs. A failed fetch returns the last snapshot marked `stale`, or `Unknown`
-when there is none. A 429 records a back-off (`retryAfter`, or doubling) that
+runs. A failed fetch returns the last snapshot marked `stale`, carrying the
+failure's `reason` and `detail`, or `Unknown` when there is none; the next
+success clears it. A 429 records a back-off (`retryAfter`, or doubling) that
 every process honours.
 
 ### Cache

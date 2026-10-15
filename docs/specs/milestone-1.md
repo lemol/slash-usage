@@ -87,7 +87,8 @@ As the architecture describes. Specifics:
   a dead holder's lock is taken over.
 - Back-off after a 429: the response's `retry-after`, else 5 min doubling to
   1 h, reset by the next success.
-- A stale snapshot keeps its original `observedAt`.
+- A stale snapshot keeps its original `observedAt` and carries the failure
+  that made it stale.
 
 ## 5. Passive observation
 
@@ -112,7 +113,9 @@ slash-usage --sources         every source, what it found, and why not
 slash-usage observe --from claude-statusline
 ```
 
-An `Unknown` row shows its reason; a stale row says so and its age. Exit 0
+An `Unknown` row shows its reason; a stale row says so with the failure's reason
+(`endpoint (stale: unsupported-plan)`) and its age; `--json` carries the
+reason and detail. Exit 0
 whenever the command ran, even if every account is unknown.
 
 ## 7. Testing

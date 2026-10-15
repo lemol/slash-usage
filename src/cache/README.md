@@ -11,7 +11,7 @@ Imports `domain` only. Requires Effect's `FileSystem` and `Path` (e.g.
   returns the cached snapshot while it is younger than `maxAge` (5 min), else
   runs `fetch` under the account's lock, re-reading the file first in case
   another process just fetched. A failed fetch gives the last snapshot marked
-  `stale` with its original `observedAt`, or `Unknown` with the fetch's
+  `stale` with its original `observedAt` and the failure that made it stale, or `Unknown` with the fetch's
   reason. `record(snapshot)` keeps a snapshot obtained elsewhere when it is
   newer.
 - `Entry.ts`: the file's schema (`account`, `snapshot?`, `backoff?`) and the

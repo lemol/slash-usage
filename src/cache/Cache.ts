@@ -136,7 +136,7 @@ const make = Effect.fnUntraced(function* (options?: CacheOptions) {
     )
 
   // The account is the caller's: sources found since the snapshot was taken show up.
-  const current = (account: Account, snapshot: Snapshot): Snapshot => ({
+  const current = (account: Account, { failure: _failure, ...snapshot }: Snapshot): Snapshot => ({
     ...snapshot,
     account,
     stale: false,
@@ -150,7 +150,7 @@ const make = Effect.fnUntraced(function* (options?: CacheOptions) {
   ): Reading =>
     entry.snapshot === undefined
       ? { _tag: "Unknown", account, reason, detail }
-      : { ...entry.snapshot, account, stale: true }
+      : { ...entry.snapshot, account, stale: true, failure: { reason, detail } }
 
   const backingOff = (account: Account, entry: Entry, now: DateTime.Utc) =>
     Option.map(activeBackoff(entry, now), (backoff) =>
@@ -257,7 +257,7 @@ const make = Effect.fnUntraced(function* (options?: CacheOptions) {
           yield* save({
             ...entry,
             account: snapshot.account,
-            snapshot: { ...snapshot, stale: false },
+            snapshot: current(snapshot.account, snapshot),
           })
         }
       }),

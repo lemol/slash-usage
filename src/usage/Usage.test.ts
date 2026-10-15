@@ -718,6 +718,7 @@ describe("live wiring", () => {
             _tag: "Snapshot",
             account: { id: museId },
             stale: true,
+            failure: { reason: "unsupported-plan", detail: "Muse reported no quota windows" },
             windows: [{ span: "5h" }, { span: "week" }],
           },
         ])

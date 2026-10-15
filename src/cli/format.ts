@@ -66,7 +66,7 @@ const table = (
 /**
  * `slash-usage [account]`: one row per window, in discovery order. An
  * `Unknown` row shows its reason where the window would be; a stale row marks
- * its `via` and keeps the snapshot's age.
+ * its `via` with the failure's reason and keeps the snapshot's age.
  */
 export const formatTable = (readings: ReadonlyArray<ReadingValue>, now: DateTime.Utc): string => {
   if (readings.length === 0) return "No accounts found."
@@ -86,7 +86,11 @@ export const formatTable = (readings: ReadonlyArray<ReadingValue>, now: DateTime
       DateTime.toEpochMillis(now) - DateTime.toEpochMillis(reading.observedAt),
     )
 
-    const via = reading.stale ? `${reading.via} (stale)` : reading.via
+    const via = !reading.stale
+      ? reading.via
+      : reading.failure === undefined
+        ? `${reading.via} (stale)`
+        : `${reading.via} (stale: ${reading.failure.reason})`
 
     for (const window of reading.windows) {
       const span =
