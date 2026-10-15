@@ -37,6 +37,10 @@ That is too narrow.
 
 ## Comments
 
+### @lemol at 2026-10-15 19:39:09 +00:00
+
+Controller, loop 01M507YGH9RJ79K47Q6ZQKSV32, review 5 (2026-10-15): still not proposed, and it is now the only open task. Step 1 is a live probe of the Muse key endpoint after a 5h reset. It needs the person's credentials (`--allow-keychain`) and their control over when Muse is used. Steps 2 and 3 depend on what the probe finds. The loop stops here so a person can run the probe.
+
 ### @lemol at 2026-10-15 19:32:38 +00:00
 
 Controller, loop 01M507YGH9RJ79K47Q6ZQKSV32, review 4 (2026-10-15): still not proposed. 37 and 38 have both landed, so nothing blocks it in code, but step 1 is still a live probe of the Muse key endpoint after a 5h reset. It needs the person's credentials (`--allow-keychain`) and control over when Muse is used. Steps 2 and 3 depend on what the probe shows. It needs a person.
