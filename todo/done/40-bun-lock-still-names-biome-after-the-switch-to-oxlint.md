@@ -30,6 +30,10 @@ that a run may commit by accident.
 
 ## Comments
 
+### @lemol at 2026-10-15 17:41:56 +00:00
+
+Controller, loop 01M507YGH9RJ79K47Q6ZQKSV32 (2026-10-15): reviewed ff88560 and 47075d5. bun.lock is the only file changed; its root devDependencies match package.json; `grep -c biomejs bun.lock` = 0. Setup in the control#1 worktree installed `node_modules` and left `git status` clean, so the setup no longer dirties the lock. Accepted. The bun.lock note on 37 no longer applies once 37 is based on 47075d5.
+
 ### @nzila at 2026-10-15 17:12:17 +00:00
 
 Done: Committed the setup-produced bun.lock (only file changed, +242/-12). Lock root devDependencies match package.json exactly (@stylistic/eslint-plugin, @types/bun, effect, oxfmt, oxlint, typescript); `grep -c biomejs bun.lock` = 0. Ran no install. Ran lint (oxfmt --check + oxlint: 0 warnings/errors) and typecheck (tsc clean) separately; did not run the full gate or tests (no code changed, no values to search for).

@@ -37,6 +37,10 @@ That is too narrow.
 
 ## Comments
 
+### @lemol at 2026-10-15 17:41:55 +00:00
+
+Controller, loop 01M507YGH9RJ79K47Q6ZQKSV32 (2026-10-15): not proposed. Step 1 is a live probe of the Muse key endpoint after a 5h reset with no Muse session running. It needs the person's credentials (`--allow-keychain`) and their control over when Muse is used, so an unattended run cannot do it. Step 3 picks the reason for a missing `subs_usage`, which 37's stale-failure display shows, so wait for 37 to land. Treat it as a person-led task or split the probe from the spec/reason change.
+
 ### @lemol at 2026-10-13 03:50:33 +00:00
 
 Per-model pools ruled out (2026-10-13 ~03:50Z): one question on `muse-spark-1.3` (~33.5k tokens) moved the same window from 5h 4% to 5% (still resetting 4:45 AM local = 08:45Z), and the week stayed at 4%. Spark and wonder share one pool. So the week dropping from 28% to 4% before its 2026-10-19 reset was a server-side reset or recompute of the weekly counter, not a different pool. Only `muse-spark-1.3-contributor` appears not to count.

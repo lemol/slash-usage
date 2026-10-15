@@ -26,3 +26,9 @@ usage is unknown, not 0% and not the old value.
    keep `--json` as observed and fix only the table, so the cache stays a
    record of observations.
 3. Note the rule in milestone-1 §6 and cover it in `format.test.ts`.
+
+## Comments
+
+### @lemol at 2026-10-15 17:41:54 +00:00
+
+Controller, loop 01M507YGH9RJ79K47Q6ZQKSV32 (2026-10-15): not proposed while 37 runs. Both change `src/cli/format.ts` (the table's used / resets-in / via columns), `src/cli/format.test.ts` and milestone-1 §6, so they are not disjoint. Start it after 37 lands and build on 37's stale-failure display.
