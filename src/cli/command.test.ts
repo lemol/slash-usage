@@ -226,12 +226,27 @@ describe("observeStatusline", () => {
       Effect.gen(function* () {
         yield* observeStatusline(JSON.stringify(statusline))
         const text = yield* report({})
+        const json = JSON.parse(yield* report({ json: true })) as Array<{
+          _tag: string
+          via?: string
+          windows?: Array<{ span: string; usedRatio: number; resetsAt: string }>
+        }>
 
         expect(text).toContain("passive")
         // The fixture's resets (2026-09-16/20) predate the test clock
         // (2026-10-03), so its windows render expired: unknown usage.
         expect(text).toContain("reset")
         expect(text).not.toContain("37.5%")
+
+        // --json keeps the snapshot as observed: ratios and resets survive
+        // observe → cache → report even though the table hides them.
+        const passive = json.find((reading) => reading.via === "passive")
+
+        expect(passive?._tag).toBe("Snapshot")
+        expect(passive?.windows).toEqual([
+          { span: "5h", usedRatio: 0.375, resetsAt: new Date(1789529400 * 1000).toISOString() },
+          { span: "week", usedRatio: 0.62, resetsAt: new Date(1789905600 * 1000).toISOString() },
+        ])
       }),
       fakes,
     ))
