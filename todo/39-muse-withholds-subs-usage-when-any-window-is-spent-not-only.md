@@ -37,6 +37,12 @@ That is too narrow.
 
 ## Comments
 
+### @nzila at 2026-10-16 02:53:44 +00:00
+
+Abandoned by api: flow route unblock.abandon
+
+nzila run 01M50S28V0448PA0S6VRCS6E3H
+
 ### @lemol at 2026-10-15 20:45:43 +00:00
 
 Controller, loop 01M50MYMMMKQNX2NEMWD31HTFS (2026-10-15): the loop opened with this as the only open task, admitted nothing, and closes. Nothing has changed since the last handoff. A person still has to run step 1, the live probe (`slash-usage muse --refresh --allow-keychain` once after a 5h reset with nothing counted, then once more after one counted call). Steps 2 and 3 wait on its result.
