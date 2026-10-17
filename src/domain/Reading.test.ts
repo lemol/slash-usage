@@ -44,6 +44,17 @@ describe("Reading", () => {
     expect(roundTrip(unknown)).toEqual(unknown)
   })
 
+  test("a no-windows unknown survives JSON", () => {
+    const unknown: Reading = {
+      _tag: "Unknown",
+      account,
+      reason: "no-windows",
+      detail: "the endpoint reported no quota windows",
+    }
+
+    expect(roundTrip(unknown)).toEqual(unknown)
+  })
+
   test("rejects a reason outside the list", () => {
     expect(() =>
       Schema.decodeUnknownSync(Reading)({ _tag: "Unknown", account, reason: "boom", detail: "" }),

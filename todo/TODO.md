@@ -1,7 +1,5 @@
 # slash-usage
 
-- [ ] [39 - Muse withholds subs_usage when any window is spent, not only the week](./39-muse-withholds-subs-usage-when-any-window-is-spent-not-only.md)
-
 
 
 

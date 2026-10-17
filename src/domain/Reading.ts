@@ -9,13 +9,16 @@ export type Via = typeof Via.Type
 /**
  * Why an account could not be read. `needs-approval` means reading would show
  * a system prompt (a macOS Keychain password dialog) the caller has not
- * allowed; asking again with the allowance reads it.
+ * allowed; asking again with the allowance reads it. `no-windows` means an
+ * active subscription reported no quota windows this time: the plan has
+ * windows, but none were reported, so nothing about usage is known.
  */
 export const UnknownReason = Schema.Literals([
   "no-credential",
   "needs-approval",
   "auth-expired",
   "unsupported-plan",
+  "no-windows",
   "rate-limited",
   "shape-changed",
   "unreachable",

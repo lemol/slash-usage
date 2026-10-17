@@ -65,8 +65,11 @@ dashboards can show it, and a person can just run `slash-usage`.
   values as `Unknown`.
 - **Reading.** `Snapshot | Unknown{ reason, detail }`, with `reason` one of
   `no-credential`, `needs-approval`, `auth-expired`, `unsupported-plan`,
-  `rate-limited`, `shape-changed`, `unreachable`. `needs-approval` means the
-  read would show a system prompt the caller has not allowed.
+  `no-windows`, `rate-limited`, `shape-changed`, `unreachable`.
+  `needs-approval` means the read would show a system prompt the caller has
+  not allowed. `no-windows` means an active subscription reported no quota
+  windows this time: the plan has windows, but none were reported, so
+  nothing about usage is known and no back-off is recorded.
 
 ## Modules
 

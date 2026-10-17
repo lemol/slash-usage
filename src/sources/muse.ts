@@ -557,7 +557,7 @@ export class Muse extends Context.Service<
 
         if (windows.length === 0) {
           return yield* new ReadError({
-            reason: "unsupported-plan",
+            reason: "no-windows",
             detail: "Muse reported no quota windows",
           })
         }

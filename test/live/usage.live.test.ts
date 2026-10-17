@@ -259,6 +259,7 @@ describeLive("live accounts", () => {
           "no-credential",
           "auth-expired",
           "unsupported-plan",
+          "no-windows",
           "rate-limited",
           "shape-changed",
           "unreachable",

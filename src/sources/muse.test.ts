@@ -589,7 +589,7 @@ test("classifies the rolling window from its duration", async () => {
   })
 })
 
-test("an active subscription with no windows is unsupported-plan", async () => {
+test("an active subscription with no windows is no-windows", async () => {
   const result = await run(Effect.result(readMuse({ configDir: "/m" })), {
     responses: [{ body: { ...key, subs_usage: {} } }],
     ...museFile,
@@ -597,7 +597,22 @@ test("an active subscription with no windows is unsupported-plan", async () => {
 
   expect(result).toMatchObject({
     _tag: "Failure",
-    failure: { reason: "unsupported-plan", detail: "Muse reported no quota windows" },
+    failure: { reason: "no-windows", detail: "Muse reported no quota windows" },
+  })
+})
+
+test("an active subscription with no subs_usage is no-windows", async () => {
+  const body: Record<string, unknown> = { ...key }
+
+  delete body.subs_usage
+  const result = await run(Effect.result(readMuse({ configDir: "/m" })), {
+    responses: [{ body }],
+    ...museFile,
+  })
+
+  expect(result).toMatchObject({
+    _tag: "Failure",
+    failure: { reason: "no-windows", detail: "Muse reported no quota windows" },
   })
 })
 

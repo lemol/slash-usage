@@ -1,6 +1,8 @@
 ---
 title: Muse withholds subs_usage when any window is spent, not only the week
 tags: [bug]
+completed_at: 2026-10-17T00:22:46Z
+outcome: completed
 ---
 ## Finding (2026-10-13)
 
@@ -36,6 +38,12 @@ That is too narrow.
    stale-reason task makes this visible in the table, so the choice matters.
 
 ## Comments
+
+### @lemol at 2026-10-17 00:16:56 +00:00
+
+Probe + fix (2026-10-17): live probe at 2026-10-17T00:09Z (`slash-usage muse --refresh --allow-keychain --json`) returned subs_usage (5h 10% resetting 05:07:44Z, week 11% resetting 2026-10-19) after a counted call opened the window. A clean idle-side probe cannot run from an agent session (its own calls count); the idle side stays pinned by the 2026-10-13 record (missing at 03:22Z after reset with only non-counted use, back at 03:47Z after one counted call, new window resetting 5h after it). Rule pinned: subs_usage is withheld while any window is spent AND while no window is open; the response cannot tell them apart.
+
+Decision (person, 2026-10-17): add `no-windows`. Done in working tree (uncommitted): domain Reading gains `no-windows`; muse source returns it for an active subscription with no windows (was unsupported-plan); inactive/API-key stays unsupported-plan; no back-off recorded (not rate-limited). Spec milestone-2 "No windows", architecture reason list, and sources README corrected. Tests: muse.test ({} and absent subs_usage), Reading JSON round-trip, Usage live-wiring Unknown/stale expectations updated. Gates: `bun run check` 379 pass; `bun run check:all` 379 unit + 9 slow pass.
 
 ### @nzila at 2026-10-16 02:53:44 +00:00
 

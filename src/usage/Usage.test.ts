@@ -661,7 +661,7 @@ describe("live wiring", () => {
           {
             _tag: "Unknown",
             account: { id: museId, sources: [{ _tag: "muse", configDir: `${home}/.config/muse` }] },
-            reason: "unsupported-plan",
+            reason: "no-windows",
             detail: "Muse reported no quota windows",
           },
         ])
@@ -676,14 +676,15 @@ describe("live wiring", () => {
         )
 
         expect(diagnosis?.accounts.map((account) => account.id)).toEqual([museId])
-        expect(diagnosis?.failures.map((failure) => failure.reason)).toEqual(["unsupported-plan"])
+        expect(diagnosis?.failures.map((failure) => failure.reason)).toEqual(["no-windows"])
       }).pipe(Effect.provide(BunServices.layer), Effect.scoped, Effect.runPromise))
 
     test("a key response without subs_usage serves the last snapshot as stale", () =>
       Effect.gen(function* () {
-        // Muse's key endpoint omits subs_usage once the quota is spent. A new
-        // process must still name the account, so the cache serves the last
-        // observed windows instead of a row under a fallback id.
+        // Muse's key endpoint omits subs_usage when a window is spent or no
+        // window is open. A new process must still name the account, so the
+        // cache serves the last observed windows instead of a row under a
+        // fallback id.
         const { subs_usage: _, ...withoutUsage } = museKey
         const first = yield* live({
           files: museAuth,
@@ -718,7 +719,7 @@ describe("live wiring", () => {
             _tag: "Snapshot",
             account: { id: museId },
             stale: true,
-            failure: { reason: "unsupported-plan", detail: "Muse reported no quota windows" },
+            failure: { reason: "no-windows", detail: "Muse reported no quota windows" },
             windows: [{ span: "5h" }, { span: "week" }],
           },
         ])

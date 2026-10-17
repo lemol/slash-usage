@@ -194,13 +194,22 @@ when it delivers: the recorded shape, the identity field, the token location
   weekly one; resets arrive as epoch seconds; `subs_tier_name` is the plan.
 - **No windows:** an inactive subscription (`is_subs_active` false) or an
   API-key login carries no subscription and is `Unknown{unsupported-plan}`.
-  An active subscription also comes back without `subs_usage` while its
-  weekly quota is spent: on 2026-10-11 it did, minutes after the TUI
-  recorded a `quota_hit`, and the field returned after the 2026-10-12 weekly
-  reset. The client (1.4.4) types the field as
-  optional; its other source of usage is a `subscription` event on model
-  streams, which slash-usage does not open. That read is
-  `unsupported-plan` too, and the cache serves the last snapshot.
+  An active subscription also comes back without `subs_usage` in two
+  opposite states, and the response alone cannot tell them apart: while
+  any window is spent, and while no window is open. On 2026-10-11 it did
+  with the week spent, minutes after the TUI recorded a `quota_hit`, and
+  on 2026-10-12 after a 429 for the spent 5h window. After that window
+  reset at 20:45Z it stayed missing until 2026-10-13T03:45Z, through use
+  that did not count against the subscription; one counted call then
+  brought it back, with the new 5h window resetting exactly 5h after that
+  call. A further probe on 2026-10-17T00:09Z, after a counted call opened
+  a window, returned `subs_usage` again (5h 10%, week 11%). The client
+  (1.4.4) types the field as optional; its other source of usage is a
+  `subscription` event on model streams, which slash-usage does not open.
+  That read is `Unknown{no-windows}`, not `unsupported-plan` (the plan
+  has windows) and not `rate-limited` (nothing is spent while no window
+  is open, and no back-off is recorded), and the cache serves the last
+  snapshot as stale.
 - There is no machine-readable quota command and no files path. The TUI
   `/usage` (1.4.4) shows session tokens and a subscription block fed by the
   same key response; when that response omits `subs_usage`, the block reads
