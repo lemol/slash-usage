@@ -29,6 +29,6 @@ stale snapshot or `Unknown`.
 
 Fixtures in `testing/`: `claude-rate-limit-event.json` is a recorded
 stream-json event with secrets replaced (its `resetsAt` values are epoch
-seconds, read off `$NZILA_HOME/attempts/*/output.log` which held one real
-`rate_limit_event`); `claude-statusline.json` is constructed per the spec —
+seconds, read off a corpus of recorded Claude Code stream-json runs that held
+one real `rate_limit_event`); `claude-statusline.json` is constructed per the spec —
 no recorded statusline payload exists in that corpus.

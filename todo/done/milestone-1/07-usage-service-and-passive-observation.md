@@ -21,9 +21,9 @@ Tests with fake sources cover the read path, an `observe` newer and older than t
 
 ## Comments
 
-### @nzila at 2026-10-03 23:20:06 +00:00
+### @agent at 2026-10-03 23:20:06 +00:00
 
-Done: slash-usage:07 review fixes — all four findings addressed test-first, committed as e2132bf on nzila/01M41YY0Z3YEZJJFHPJS42H40W.
+Done: slash-usage:07 review fixes — all four findings addressed test-first, committed as e2132bf.
 
 What changed:
 1. pi cross-provider leak (MAJOR): `readLive` pi branch now filters by `providerOf(account.id)` — an anthropic account tries only the pi store's anthropic login, openai only openai-codex. A store with only the other provider's login yields `no-credential` without touching the network. Added 3 live-wiring tests in `Usage.test.ts` (pi provider isolation): anthropic+openai-only → Unknown + 0 HTTP both sides; reverse; both-logins with anthropic enterprise failure → Unknown unsupported-plan with openai never hit.
@@ -99,6 +99,3 @@ Non-blocking notes: (a) readLive matches extras by exact configDir string — a 
 
 Citations that do not open (the verdict stands; a finding may still be right):
 - `sources/README.md:14-21` path does not exist
-Branch: nzila/01M41YY0Z3YEZJJFHPJS42H40W
-
-nzila run 01M41YY0Z3YEZJJFHPJS42H40W

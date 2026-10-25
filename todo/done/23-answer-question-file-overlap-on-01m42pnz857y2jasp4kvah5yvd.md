@@ -19,12 +19,8 @@ overlap: 01M42PNZ857Y2JASP4KVAH5YVD and 01M42Q4FRYJJFSY6P65NR0TCTM both touch sr
 Choices: continue, goto:workspace, goto:do, goto:check, goto:land, goto:resolve, goto:resolve-check, goto:catch-up, goto:review, goto:review-fix, goto:plan, abandon
 Authority: continue
 
-nzila run 01M42QV4ERSQ5TJM8F8TC7PDF1
-
 ## Comments
 
-### @nzila at 2026-10-04 05:59:03 +00:00
+### @agent at 2026-10-04 05:59:03 +00:00
 
 Done.
-
-nzila run 01M42QV4ERSQ5TJM8F8TC7PDF1

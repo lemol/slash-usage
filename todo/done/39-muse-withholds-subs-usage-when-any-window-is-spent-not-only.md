@@ -45,11 +45,9 @@ Probe + fix (2026-10-17): live probe at 2026-10-17T00:09Z (`slash-usage muse --r
 
 Decision (person, 2026-10-17): add `no-windows`. Done in working tree (uncommitted): domain Reading gains `no-windows`; muse source returns it for an active subscription with no windows (was unsupported-plan); inactive/API-key stays unsupported-plan; no back-off recorded (not rate-limited). Spec milestone-2 "No windows", architecture reason list, and sources README corrected. Tests: muse.test ({} and absent subs_usage), Reading JSON round-trip, Usage live-wiring Unknown/stale expectations updated. Gates: `bun run check` 379 pass; `bun run check:all` 379 unit + 9 slow pass.
 
-### @nzila at 2026-10-16 02:53:44 +00:00
+### @agent at 2026-10-16 02:53:44 +00:00
 
 Abandoned by api: flow route unblock.abandon
-
-nzila run 01M50S28V0448PA0S6VRCS6E3H
 
 ### @lemol at 2026-10-15 20:45:43 +00:00
 

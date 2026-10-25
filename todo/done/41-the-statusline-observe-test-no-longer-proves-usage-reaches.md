@@ -29,10 +29,10 @@ Test-only. Touches `src/cli/command.test.ts` and nothing else.
 
 ## Comments
 
-### @nzila at 2026-10-15 19:38:21 +00:00
+### @agent at 2026-10-15 19:38:21 +00:00
 
 Done: Extended the observeStatusline test in src/cli/command.test.ts only: it now also reads report({json:true}), finds the passive snapshot and asserts its windows equal 5h 0.375 / week 0.62 with resetsAt from the fixture's epoch values. Table assertions (passive, reset, no 37.5%) kept; fixture untouched.
-Verified: bun test src/cli/command.test.ts (12 pass); oxlint and oxfmt --check clean on the file; tsc --noEmit clean. RED check: zeroing the 5h usedRatio in src/usage/passive.ts made the test fail; reverted (git checkout). No values changed, so no value search needed; no nzila output corpus involved.
+Verified: bun test src/cli/command.test.ts (12 pass); oxlint and oxfmt --check clean on the file; tsc --noEmit clean. RED check: zeroing the 5h usedRatio in src/usage/passive.ts made the test fail; reverted (git checkout). No values changed, so no value search needed; no run output corpus involved.
 
 Review: approved (5/5)
 #### Review: approve
@@ -52,10 +52,10 @@ Single-commit test-only diff (c02f419) does exactly what task 41 asks. No findin
 Read the full task file (`todo/41-the-statusline-observe-test-no-longer-proves-usage-reaches.md`) and `todo show 41 --json`: comments array is empty, and the brief carries no "Pre-start task comments" section. Comment count 0, no authors. Nothing to walk.
 
 #### Implementer's stated gaps
-do#1 states: RED check done (zeroed 5h usedRatio → fail, reverted), "no values changed, so no value search needed; no nzila output corpus involved." Accepted: the diff introduces no prod values, only test literals re-derived from the fixture (see quantities below); no matcher/predicate changed, so the nzila output corpus is out of scope and I deliberately did not probe it.
+do#1 states: RED check done (zeroed 5h usedRatio → fail, reverted), "no values changed, so no value search needed; no run output corpus involved." Accepted: the diff introduces no prod values, only test literals re-derived from the fixture (see quantities below); no matcher/predicate changed, so the run output corpus is out of scope and I deliberately did not probe it.
 
 #### Commit-vs-rule check
-One nzila commit on the branch (c02f419, "test(cli): ..."), test-only, touching only `src/cli/command.test.ts` (`git diff ... --stat`: 1 file, +15). In-rule for this task; no branch-hygiene issues.
+One commit on the branch (c02f419, "test(cli): ..."), test-only, touching only `src/cli/command.test.ts` (`git diff ... --stat`: 1 file, +15). In-rule for this task; no branch-hygiene issues.
 
 #### Decisions
 The brief records no Decision section; nothing for the code to contradict.
@@ -73,7 +73,3 @@ Artifacts name `check.command: bun run check`; check#1 ran it (377 tests, passed
 - Style: additions follow surrounding shape (blank lines around the multi-line const and the `find`); oxlint/oxfmt clean.
 
 First review round: no earlier findings to revisit, nothing new raised.
-
-Branch: nzila/01M50GVT5TKF5G1WMZ2GQPZCRK
-
-nzila run 01M50GVT5TKF5G1WMZ2GQPZCRK

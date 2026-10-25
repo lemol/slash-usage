@@ -21,7 +21,7 @@ A logged-in Muse account reads its rolling and weekly windows, an API-key login 
 
 ## Comments
 
-### @nzila at 2026-10-04 06:20:25 +00:00
+### @agent at 2026-10-04 06:20:25 +00:00
 
 Done: Resolved the land rebase onto 29c93b3c76f83e89404664b18e372344f4bf470a. Both conflicted files were additive across sides, so both intents survive:
 
@@ -29,7 +29,7 @@ Done: Resolved the land rebase onto 29c93b3c76f83e89404664b18e372344f4bf470a. Bo
 - src/sources/testing.ts: kept both Keychain imports and both fakes (fakeCursorKeychain with its doc comment, fakeMuseKeychain); the fakeSecurity hang parameter merged cleanly.
 - src/sources/README.md (second commit): kept base's Cursor discovery/reading paragraph plus this run's Muse paragraph.
 
-Also fixed one stray `<` left on the CursorKeychain import line by the first resolution, amended into the top commit. No rebase in progress; tree clean on nzila/01M42PNZ857Y2JASP4KVAH5YVD (5faaa15 onto 29c93b3).
+Also fixed one stray `<` left on the CursorKeychain import line by the first resolution, amended into the top commit. No rebase in progress; tree clean on the run branch (5faaa15 onto 29c93b3).
 
 Verification (each run separately, no full gate): `bun run lint` clean, `bun run typecheck` clean, `bun test src/sources/ test/boundaries.test.ts` 188 pass / 0 fail. Harness-consumer search `grep -rln testing src test --include=*.test.ts` confirmed the sources tests cover the shared-harness change.
 
@@ -78,7 +78,3 @@ The task file has no Comments section. The brief's Answers are human overlap ack
 - `bun run lint` (biome): 0 warnings — `Checked 83 files in 114ms. No fixes applied.` Base not separately measured; N=0 cannot exceed any baseline.
 - Every plan verification step re-observed this session (not trusted from do#1): lint, typecheck, muse 40/0, claude-code 25/0, boundaries 7/0, and the literal rg search, which names muse.test.ts + claude-code.test.ts as the plan predicted.
 - Tests colocated (`muse.test.ts` beside `muse.ts`; `fakeMuseKeychain` in module `testing.ts`); module graph respected (effect/effect-http/effect-process + domain only); domain untouched.
-
-Branch: nzila/01M42PNZ857Y2JASP4KVAH5YVD
-
-nzila run 01M42PNZ857Y2JASP4KVAH5YVD

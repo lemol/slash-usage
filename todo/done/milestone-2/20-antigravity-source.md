@@ -21,7 +21,7 @@ A signed-in machine reads per-bucket windows from the CLI, the fallback covers a
 
 ## Comments
 
-### @nzila at 2026-10-04 06:47:16 +00:00
+### @agent at 2026-10-04 06:47:16 +00:00
 
 Done: ## Review follow-ups (slash-usage:20)
 
@@ -42,7 +42,7 @@ Done: ## Review follow-ups (slash-usage:20)
 - `bun run lint` → clean (84 files)
 - `bun run typecheck` → exit 0
 
-Commit: `d3c37d6` on `nzila/01M42S09D4XTJRH4VEC7ABDK4R`.
+Commit: `d3c37d6`.
 
 Review: approved (5/5)
 # review#2 — Antigravity source (slash-usage:20): approved
@@ -86,7 +86,7 @@ Task file `todo/milestone-2/20-antigravity-source.md` has no Comments section �
 - N1 (new note, code review#1 read): default-span arms disagree — CLI unknown `window` → `"week"` (:285) while endpoint missing `resetTime` → `"5h"` (:443). Both arms are unreachable in recorded shapes (fixture + live always carry `reset_time`; spec endpoint shape always has `resetTime`), the plan is silent, and the endpoint is best-effort. Not requiring a change; a future pin could align them.
 - N2 (new note, same code): endpoint span derives from time-until-reset, so a weekly window inside its last 5h would read `"5h"`. Inherent to instant-only data (no duration is reported); the plan's test prescribes exactly this diff-based classification with the inclusive 5h boundary. Accepted limitation.
 - `geminiDir`/`agyBinary` options are fed only by tests (verified: `git grep geminiDir|agyBinary` shows non-test hits only for the location-field plumbing from tasks 16/17: `Config.ts`, `format.ts`, `Account.ts`, `Usage.ts`). Usage wiring belongs to task 22 per the plan's Global Constraints — by design, not a finding.
-- `d5decde nzila: close slash-usage:n12` (adds an unrelated `todo/done/27-*` file) sits in the `ecaa6e7..HEAD` range as the branch-point commit, not this attempt's work — out of scope, not counted.
+- `d5decde`, closing slash-usage:n12 (adds an unrelated `todo/done/27-*` file) sits in the `ecaa6e7..HEAD` range as the branch-point commit, not this attempt's work — out of scope, not counted.
 
 #### Quantities re-derived (against the diff's own text, not the summary)
 
@@ -100,7 +100,3 @@ Task file `todo/milestone-2/20-antigravity-source.md` has no Comments section �
 #### Verification: predicted vs observed
 
 do#2 predicted "21 pass, 0 fail / lint clean (84 files) / typecheck exit 0" — all three observed exactly. check#3's "309 tests passed" is consistent (303 + 6). Reviewer wrote nothing to the branch (`git status --short` clean) and ran only touched suites.
-
-Branch: nzila/01M42S09D4XTJRH4VEC7ABDK4R
-
-nzila run 01M42S09D4XTJRH4VEC7ABDK4R

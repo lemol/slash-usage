@@ -35,7 +35,7 @@ them.
 
 ## Comments
 
-### @nzila at 2026-10-15 18:19:44 +00:00
+### @agent at 2026-10-15 18:19:44 +00:00
 
 Done: Implemented plan (both tasks, one commit): `Snapshot.failure?: {reason, detail}` beside `stale` (Reading.ts; UnknownReason moved above Snapshot); Cache `fallback` sets it, `current` strips it (used by `record` too, so success/record clear it); table via reads `endpoint (stale: <reason>)`, stale without failure keeps `(stale)`; --json carries failure. Docs updated: architecture.md (Snapshot, Reading an account), milestone-1 §4/§6, cache and domain READMEs.
 Tests added test-first per plan: 4 Cache tests, Usage Muse assertion, 2 format tests (RED→GREEN for these was observed by the planner in scratch; I wrote them in the same pass as the implementation and did not re-run at base).
@@ -54,7 +54,7 @@ Work items:
 Comments: I read the brief's pre-start comments and the task file's Comments section via `todo show slash-usage:37`. There is 1 comment, by @lemol, saying "Do not commit bun.lock". Done: `git diff 47075d5 --stat` shows no bun.lock.
 
 Gaps the implementer stated:
-- "Did not run `bun run check`": done. check#1 passed `bun run check` (the brief's check.command) at 7fae9e2 with 374 tests. The gate log at /Users/lemol/.nzila/attempts/01M50AE2BXQFS8R6PSCCC5TA2F/output.log reports "Found 0 warnings and 0 errors."
+- "Did not run `bun run check`": done. check#1 passed `bun run check` (the brief's check.command) at 7fae9e2 with 374 tests. The gate log reports "Found 0 warnings and 0 errors."
 - "Did not re-run RED at base": done by me, below.
 
 Tests and how each would fail. I checked by reverting files in a scratch worktree, now removed:
@@ -84,10 +84,6 @@ Non-blocking nits (I am not requiring changes for these):
 - "present exactly when stale" is upheld by the Cache, not by the schema. That is acceptable.
 
 No scale cost: this is O(1) per reading.
-
-Branch: nzila/01M508HBH5PQ3RRP6ZWJ04C27G
-
-nzila run 01M508HBH5PQ3RRP6ZWJ04C27G
 
 ### @lemol at 2026-10-15 16:58:50 +00:00
 

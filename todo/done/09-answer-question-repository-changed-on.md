@@ -12,12 +12,8 @@ The repository changed outside the worktree."
 Choices: review, do, check, abandon
 Authority: check, review, do
 
-nzila run 01M411RB0702C8HF3ABJ15HZCK
-
 ## Comments
 
-### @nzila at 2026-10-03 14:13:30 +00:00
+### @agent at 2026-10-03 14:13:30 +00:00
 
 Done.
-
-nzila run 01M411RB0702C8HF3ABJ15HZCK

@@ -21,7 +21,7 @@ A config naming new-source extras and hidden new accounts loads, and `bun run ch
 
 ## Comments
 
-### @nzila at 2026-10-04 05:43:40 +00:00
+### @agent at 2026-10-04 05:43:40 +00:00
 
 Done: slash-usage:17 config extra locations for new sources — done.
 
@@ -46,7 +46,7 @@ Verification (each run separately, no failures seen):
 
 Review notes: the held-behind-16 comment is satisfied — Provider literals are present so hidden new accounts load. No pushback; nothing to dispute.
 
-Committed on nzila/01M42PNYZFN5YJMY16940SDXXB as b0d3ba4 "Config: extra locations for muse, cursor, antigravity, opencode".
+Committed as b0d3ba4 "Config: extra locations for muse, cursor, antigravity, opencode".
 
 Review: approved (5/5)
 review#1 (visit 1): APPROVED. The diff (b0d3ba4, 2 files) implements spec §3 config extras exactly; all do#1 claims re-verified by rerun; both new-behavior tests proven to fail under reversal.
@@ -73,10 +73,6 @@ TRACE (new fields): ConfigFile.sources.muse/cursor/antigravity/opencode -> resol
 RERUNS (observed): `bun test src/config/Config.test.ts` 10 pass; `bun test src/usage/Usage.test.ts` 21 pass; `bun test test/boundaries.test.ts` 7 pass; `bun run lint` "Checked 83 files... No fixes applied." (0 warnings; gate-log baseline identical); `bun run typecheck` clean. All match do#1. Full `bun run check` not run per review instructions (check#1 already passed on this commit).
 
 HYGIENE: reviewer wrote nothing to the branch (`git status` clean); reversals ran in scratch copy /tmp/rev17; probes kept at /tmp/cfg-probe.ts, /tmp/cfg-probe2.ts; no node_modules links created. Tests colocated; fixtures use fake paths; boundaries hold (config imports effect + domain only, Config.ts:1-2).
-
-Branch: nzila/01M42PNYZFN5YJMY16940SDXXB
-
-nzila run 01M42PNYZFN5YJMY16940SDXXB
 
 ### @lemol at 2026-10-04 05:27:10 +00:00
 

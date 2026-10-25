@@ -31,9 +31,9 @@ usage is unknown, not 0% and not the old value.
 
 ## Comments
 
-### @nzila at 2026-10-15 19:00:44 +00:00
+### @agent at 2026-10-15 19:00:44 +00:00
 
-Done: Expired table windows now read unknown instead of stale usage (commit 731e249 on nzila/01M50EF1AN9V4VDHYVAX1ET1EV).
+Done: Expired table windows now read unknown instead of stale usage (commit 731e249).
 
 What changed:
 - src/cli/format.ts: formatTable computes `expired` (resetsAt <= now) per window; expired windows show `-` for used and `reset` for resets-in instead of the snapshot's old percentage and `due`. Applies to any snapshot; fresh/stale via and age columns untouched. Doc comment updated.
@@ -59,7 +59,7 @@ Requirements / numbered Work items (the task has no separate Tests or Done when 
 
 Comments checked: read both pre-start comments and current `todo show 38` Comments; each contains the same two comments, both by @lemol (17:41 and 18:48 on 2026-10-15). Comment 1 done: builds on the landed stale-failure display, without reverting it. Comment 2 done: the expired-stale regression preserves endpoint (stale: unsupported-plan); no bun.lock change. The implementer's report explicitly addresses this integration and unchanged stale columns. No pushed-back or missing items.
 
-Gaps / commits / gate: implementer declares no gaps, apart from intentionally leaving the full gate to check. That deferral is now satisfied: check.command was `bun run check`, passed on current HEAD 4e35d24; recorded gate.output shows 377 pass, 0 fail, 21 files, 3.12s (:432-435). I did not rerun the whole gate or check:all. The single task commit originally identified as 731e249 is now 4e35d24 after restacking; it answers task 38 and changes only formatter, its tests, the affected command expectation and spec. No separate nzila-owned rule commits are listed or present in the base-to-HEAD log.
+Gaps / commits / gate: implementer declares no gaps, apart from intentionally leaving the full gate to check. That deferral is now satisfied: check.command was `bun run check`, passed on current HEAD 4e35d24; recorded gate.output shows 377 pass, 0 fail, 21 files, 3.12s (:432-435). I did not rerun the whole gate or check:all. The single task commit originally identified as 731e249 is now 4e35d24 after restacking; it answers task 38 and changes only formatter, its tests, the affected command expectation and spec. No separate rule commits are listed or present in the base-to-HEAD log.
 
 Independent verification observed, not predicted:
 - `bun test src/cli/format.test.ts src/cli/command.test.ts`: 28 pass, 0 fail, matching the implementer's expected counts.
@@ -73,10 +73,6 @@ Numbers / fixtures / consistency: 0.84 × 100 = 84%; JSON timestamp is the same 
 Search evidence: proved removed marker search against base (`git show 298843c:src/cli/format.ts | rg -n due` -> old '? "due"'), then searched repository including hidden paths with rg and tracked files with git grep. Every remaining due occurrence is task 38's three historical problem/requirement mentions, the new negative assertion, or unrelated historical task 05 prose. 37.5% occurrences are the changed negative command assertion, live-window positive formatter assertion, passive unit-contract test title, and dated task 08 review text; none requires changing.
 
 Scale measurement: inline `bun -` probe generated expired readings and timed formatTable: 1,000 rows 3.70ms; 10,000 rows 19.96ms; 50,000 rows 68.01ms, with exactly the requested row counts. No added I/O or network work. now is passed once into the pure formatter; repeated epoch conversions observe the same supplied immutable instant, so crossing reset during rendering cannot split its decision. No external event/error handling, migration, new configuration or producer plumbing is introduced; live provider records are unnecessary for this presentation-only clock comparison.
-
-Branch: nzila/01M50EF1AN9V4VDHYVAX1ET1EV
-
-nzila run 01M50EF1AN9V4VDHYVAX1ET1EV
 
 ### @lemol at 2026-10-15 18:48:56 +00:00
 

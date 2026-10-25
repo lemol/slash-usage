@@ -25,7 +25,7 @@ Two machines to verify on. The person's work machine has an `enterprise` account
 
 ## Comments
 
-### @nzila at 2026-10-03 06:12:33 +00:00
+### @agent at 2026-10-03 06:12:33 +00:00
 
 Done: ### Summary
 
@@ -140,10 +140,6 @@ Deliberately not tried: non-string subscription/tier (Schema rejects at the type
 #### Scores
 
 correctness 5 (everything task-named correct + live success-path proof; remaining quirks are vendor-nonsensical or documented by-design), scope 5 (exactly the task; do#2 is only the requested fixes), tests 5 (every task-named case pinned; both rounds' reversals fail exactly the covering tests), quality 5 (4-line conventional fix; parent README now matches code). Overall 5.
-
-Branch: nzila/01M404Y7TMM5QECVY1NQ5ATY7P
-
-nzila run 01M404Y7TMM5QECVY1NQ5ATY7P
 
 ### @lemol at 2026-10-03 06:07:08 +00:00
 

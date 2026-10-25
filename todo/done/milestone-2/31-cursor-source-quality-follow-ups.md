@@ -27,15 +27,15 @@ Walked the implementer commit against the task, the one item DONE on landed main
 
 Fresh evidence on landed main: `bun run check` => 340 pass / 0 fail (20 files, 948 expect calls), exit 0. `git grep -F 'grows this into' -- src/ test/ docs/ scripts/` 0 hits (exit 1); `git grep -F 'Task 19 grows' -- src/ test/ docs/ scripts/` 0 hits (exit 1); remaining hits are todo/ history only. `git show 7945149 --stat`: 1 file (src/sources/cursor.ts, 5+/5-); no README/index/src/usage change. Out of scope honored: `Draft decode` survives exactly at src/sources/cursor.ts:87, src/sources/opencode.ts:27,59 (grep-verified). Comment-only, zero behavior change; review#1 approved 5/5 with no findings, gate passed on the branch commit.
 
-No defects found, so no task filed. Live run 22 (branch nzila/01M43PY2HD64TZ8DGV2M30947A, at review#1) touches src/usage/Usage.ts, src/usage/Usage.test.ts, src/domain/Account.test.ts, src/sources/testing.ts, test/live/usage.live.test.ts — no shared file with this landing.
+No defects found, so no task filed. Live run 22 (at review#1) touches src/usage/Usage.ts, src/usage/Usage.test.ts, src/domain/Account.test.ts, src/sources/testing.ts, test/live/usage.live.test.ts — no shared file with this landing.
 
 Next: none (only open task 22 is held by the live run; empty set is disjoint). Free slots: 1/1 left free, loop running.
 
-### @nzila at 2026-10-04 15:16:55 +00:00
+### @agent at 2026-10-04 15:16:55 +00:00
 
 Done: Done: slash-usage:31 Cursor source quality follow-ups
 
-What changed (commit ce45666 on nzila/01M43QJME31EYE69P2FE9RP578, touches src/sources/cursor.ts only):
+What changed (commit ce45666, touches src/sources/cursor.ts only):
 - Reworded the stale header comment at `src/sources/cursor.ts:28-32` from "Draft decode ... Task 19 grows this into the full source" to completed state:
   "Cursor source: discovery, identity, endpoint fetch and window mapping for `GET https://cursor.com/api/usage-summary`, decoded from the task 13 spike recorded 2026-10-04 against a logged-in machine. The scrubbed response lives in `./testing/cursor-usage-summary.json` (billing dates shifted, no token, email or id in the shape)."
 - Follows the exact pattern of the muse.ts header fix in task 26 (`src/sources/muse.ts:28-33`) and the antigravity.ts header fix in task 29 (`src/sources/antigravity.ts:26-30`).
@@ -74,7 +74,3 @@ Verification observed vs reported: `bun test src/sources/cursor.test.ts` re-run 
 Not applicable, with reason: no reversal probe (no test asserts over a literal this diff introduced — the pin is the two-direction grep above); no cost-at-scale measurement (comment-only, zero runtime effect); no predicate/matcher class check (no logic changed); no migration handling (no store/shape change).
 
 No findings. Skill note: `superpowers:requesting-code-review` is not installed under that id; read it as `requesting-code-review` and acted as the reviewer directly (headless session, no subagent handoff).
-
-Branch: nzila/01M43QJME31EYE69P2FE9RP578
-
-nzila run 01M43QJME31EYE69P2FE9RP578

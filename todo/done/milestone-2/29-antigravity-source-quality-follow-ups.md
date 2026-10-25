@@ -17,11 +17,11 @@ Fixed and `bun run check` passes. Touches `src/sources/antigravity.ts` only; no 
 
 ## Comments
 
-### @nzila at 2026-10-04 06:54:55 +00:00
+### @agent at 2026-10-04 06:54:55 +00:00
 
 Done: slash-usage:29 Antigravity source quality follow-up — done.
 
-What changed (commit 5d1d406 on nzila/01M42TY7BKJWJRTHBTNXDXASTA, touches src/sources/antigravity.ts only):
+What changed (commit 5d1d406, touches src/sources/antigravity.ts only):
 - Reworded the stale header comment (lines 26-30) from "Draft decode ... Task 20 grows this into the full source" to completed state: "Antigravity source: discovery, identity, CLI fetch and window mapping for `agy -p "/usage" --output-format json`, decoded from the task 14 spike ...". All factual details kept (spike task 14, recorded 2026-10-04, agy 1.2.16, fixture path ./testing/antigravity-usage.json); the protocol-notes paragraph below is untouched. No behavior change, no README.md or index.ts change.
 
 Review notes: the brief carried none (only a workspace-ready step), so no pushback to record. Verified the staleness claim against the tree: the file already implements discovery, identity, CLI fetch, endpoint fallback and window mapping, and task 20 landed in 52e828d.
@@ -68,6 +68,3 @@ Scores: correctness 5 (does what the task says, facts verified), scope 5 (exactl
 
 Citations that do not open (the verdict stands; a finding may still be right):
 - `todo/milestone-2/29-...:9` path does not exist
-Branch: nzila/01M42TY7BKJWJRTHBTNXDXASTA
-
-nzila run 01M42TY7BKJWJRTHBTNXDXASTA

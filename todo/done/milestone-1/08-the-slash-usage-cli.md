@@ -22,11 +22,11 @@ The milestone's [done-when](../../docs/specs/milestone-1.md#8-done-when) holds, 
 
 ## Comments
 
-### @nzila at 2026-10-04 01:31:16 +00:00
+### @agent at 2026-10-04 01:31:16 +00:00
 
-Done: do#3: committed the pending todo progress notes as 0430305 on nzila/01M425Z9495RWABXP0Z9HXBB70; worktree is now clean for land.
+Done: do#3: committed the pending todo progress notes as 0430305; worktree is now clean for land.
 
-The land#1 conflict was a single uncommitted file, `todo/milestone-1/08-the-slash-usage-cli.md`, containing only nzila tooling progress comments (no code, no spec changes). Verified with `git diff` that the hunk adds only the `## Comments` section with the prior do-step summaries. Committed as `chore(todo): record slash-usage:08 progress notes` (0430305). Branch now holds, in order: dabf855 (CLI feature), ca71934 (review#1 fixes), 6643765 (review#2 fixes, already check-passed and review-approved), 0430305 (todo notes only).
+The land#1 conflict was a single uncommitted file, `todo/milestone-1/08-the-slash-usage-cli.md`, containing only tooling progress comments (no code, no spec changes). Verified with `git diff` that the hunk adds only the `## Comments` section with the prior do-step summaries. Committed as `chore(todo): record slash-usage:08 progress notes` (0430305). Branch now holds, in order: dabf855 (CLI feature), ca71934 (review#1 fixes), 6643765 (review#2 fixes, already check-passed and review-approved), 0430305 (todo notes only).
 
 Verification: `git status --short` clean after commit; `node_modules/effect` confirmed a real directory from worktree setup, not an overlay symlink I created, so nothing to remove. No code changed since check#3 passed (225 tests) and review#3 approved, so no test re-runs were needed.
 
@@ -66,10 +66,6 @@ Quantities/values/prose/unreachable/verification/trace/colocation: 56/5/4/4-skip
 
 Done-when: live suite exists and passes on this machine (endpoint, CLI, merge paths all fired); `bun run check:all` is the check/land stage's gate. Still pending by design: the second live machine (enterprise `unsupported-plan` + passive paths — needs that hardware).
 
-Branch: nzila/01M425Z9495RWABXP0Z9HXBB70
-
-nzila run 01M425Z9495RWABXP0Z9HXBB70
-
 ### @lemol at 2026-10-04 01:03:25 +00:00
 
-Implemented and committed as dabf855 on nzila/01M425Z9495RWABXP0Z9HXBB70: table/--json/--refresh/--sources, observe --from claude-statusline, test/live suite, README usage section. Verified: typecheck, lint, 51 focused unit tests, 4 slow bin tests, live suite 4 pass on this machine (Claude endpoint + Codex CLI + pi merge asserted). Deliberate changes: Usage discovery keeps unresolvable logins as fallback-id Unknown rows; test/boundaries.test.ts allows @effect/platform-bun for cli only.
+Implemented and committed as dabf855: table/--json/--refresh/--sources, observe --from claude-statusline, test/live suite, README usage section. Verified: typecheck, lint, 51 focused unit tests, 4 slow bin tests, live suite 4 pass on this machine (Claude endpoint + Codex CLI + pi merge asserted). Deliberate changes: Usage discovery keeps unresolvable logins as fallback-id Unknown rows; test/boundaries.test.ts allows @effect/platform-bun for cli only.

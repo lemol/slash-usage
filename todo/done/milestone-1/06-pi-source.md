@@ -20,9 +20,9 @@ A fixture test shows a pi `openai-codex` login and a `~/.codex` login with the s
 
 ## Comments
 
-### @nzila at 2026-10-03 20:22:18 +00:00
+### @agent at 2026-10-03 20:22:18 +00:00
 
-Done: All 5 review#1 findings fixed on nzila/01M41NTNPJD4D4BGP818RPERNK, committed as 4baacda (3 files, +48/-9). No finding pushed back on.
+Done: All 5 review#1 findings fixed, committed as 4baacda (3 files, +48/-9). No finding pushed back on.
 
 Fixes
 1. README scopes (src/sources/README.md): "stored OAuth scopes include user:profile" replaced with "the stored entry keeps no scope list, so the login's known scopes stand in, including user:profile which the Anthropic provider requires" — matches src/sources/pi.ts comment and bundle evidence.
@@ -78,7 +78,7 @@ Deliberately not tried: duplicate JSON keys (parser takes last, no class); huge 
 
 - Absent -> no-credential, unreadable -> unreachable, malformed -> shape-changed (tested). Expired anthropic -> auth-expired before HTTP (tested, 0 requests). TOCTOU (pi refreshes between discover and fetch) yields one auth-expired, retried next run — acceptable.
 - Live record re-read (keys only, exec-28): top `[openai-codex, nvidia]`; openai-codex `[type, access, refresh, expires, accountId]` oauth 13-digit expires; nvidia `[type, key]` api_key. Matches fixture shape and code. No live anthropic login (omitted key, not null) — consistent with null=absent.
-- Nothing parses nzila/agent logs, so no output-corpus sampling applies.
+- Nothing parses agent logs, so no output-corpus sampling applies.
 
 #### Cost at scale (measured, no test pins it)
 
@@ -120,7 +120,3 @@ PI_CODING_AGENT_DIR env + PiOptions.agentDir -> discoverPi -> PiDiscovery -> rea
 #### Structure
 
 Tests colocated (pi.test.ts beside pi.ts; fixture in testing/ with siblings). Imports `effect` + `../domain` + sibling providers only (pi.ts:1-4). Boundaries pass (in 49-run). No new directory.
-
-Branch: nzila/01M41NTNPJD4D4BGP818RPERNK
-
-nzila run 01M41NTNPJD4D4BGP818RPERNK

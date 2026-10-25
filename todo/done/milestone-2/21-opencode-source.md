@@ -33,7 +33,7 @@ Dispositioned without filing (review#3 agreed, no change requested): live 403 bo
 
 Next: 22 (usage wiring, all five deps done) and 26 (muse follow-ups; all four refs re-verified exact on landed main: README header lists, README stray <, muse.ts:31 draft comment, muse.ts:150 unimported export). Disjoint file sets (src/usage+cli vs src/sources/muse.ts+README header).
 
-### @nzila at 2026-10-04 14:58:46 +00:00
+### @agent at 2026-10-04 14:58:46 +00:00
 
 Done: Resolved catch-up rebase conflict in `src/sources/README.md` onto 6160e1f (`main`).
 
@@ -67,7 +67,3 @@ Test-integrity evidence: URL reversal in a scratch copy outside the worktree (co
 Scale (measured, not quoted): decode+unsupported-scan of N-entry stores gives 100/3,091B -> 4.5ms, 10,000/328,891B -> 35.4ms, 100,000/3,388,891B -> 112.0ms — linear, one scan, no per-entry HTTP. Reads: one auth.json read per discovery, one Bearer GET per Go read, no internal retry (429 surfaces `rate-limited`+retryAfter for task-22 backoff; 15s timeout maps `unreachable`); rotation between calls is rediscovered, no refresh/store writes. Live 403 body and real 429 headers remain unobserved (spec calls 403 unprobed) — open question noted, not an approval basis. 403 maps to `unsupported-plan` for any 403 body, slightly broader than the spec's EntitlementError-only sentence; harmless fail-closed direction, no change requested. 429 http-date/invalid retry-after paths are handled in code but only numeric `30` is test-pinned; same verdict.
 
 Verification run here: `bun test src/sources/opencode.test.ts test/boundaries.test.ts` => 40 pass/0 fail (opencode file alone 33/0); `bun run lint` => `Checked 84 files, No fixes applied`, 0 warnings (83-file base was 0; the increment is main-side files from the rebase, this diff's files are clean); `bun run typecheck` => exit 0. Full `bun run check` left to the check stage per instructions.
-
-Branch: nzila/01M42S934ANJNRF3Y0DYFX3XJR
-
-nzila run 01M42S934ANJNRF3Y0DYFX3XJR

@@ -14,12 +14,12 @@ find-generic-password`, and it re-reads and decodes the credential files
 (Codex `auth.json`, Claude's store, and the rest). The cache lookup only
 starts after that.
 
-xonton's home page calls `Usage.all()` on every render. In a CPU profile of
-`xonton serve` (2026-10-04) the `security` spawns and credential reads were
-roughly 60–100 ms of a ~350 ms page. The `slash-usage` CLI pays the same
+A consumer's home page calls `Usage.all()` on every render. In a CPU profile
+of that page's server (2026-10-04) the `security` spawns and credential reads
+were roughly 60–100 ms of a ~350 ms page. The `slash-usage` CLI pays the same
 cost on each run, without the repetition.
 
-xonton keeps no cache of its own for a source's data (its architecture
+That consumer keeps no cache of its own for a source's data (its architecture
 expects the source to cache), so the fix belongs here.
 
 ## What
@@ -46,9 +46,9 @@ expects the source to cache), so the fix belongs here.
 
 ## Comments
 
-### @nzila at 2026-10-05 05:58:20 +00:00
+### @agent at 2026-10-05 05:58:20 +00:00
 
-Done: do#3: addressed review#1 findings on credential reuse (slash-usage:34), committed as 73992ab on nzila/01M456T3A8AMSVHVAVCWDTYQQ1.
+Done: do#3: addressed review#1 findings on credential reuse (slash-usage:34), committed as 73992ab.
 
 Preserved do#2's uncommitted progress (Antigravity two-file tracking, readAntigravityCli/Endpoint reuse, muse MUSE_AUTH_PATH resolution, README reword, index-export removal, Antigravity edit test) and finished the rest:
 
@@ -106,7 +106,3 @@ F1 fixed (both Antigravity paths tracked, edit test bites). F2 fixed (cached dis
 #### Scores
 
 correctness=5 (every Done-when case pinned with a biting reversal; every What bullet done), scope=5 (exactly the task; F11/F12 handled as directed), tests=4 (all named cases pinned; code-fixed opencode-env/MUSE_AUTH_PATH edges and two boundary transitions unpinned), quality=4 (idiomatic, lint/typecheck clean, docs updated; Credentials.ts is 1537 lines with one colocated test file and two harmless-dead branches). Overall 4.
-
-Branch: nzila/01M456T3A8AMSVHVAVCWDTYQQ1
-
-nzila run 01M456T3A8AMSVHVAVCWDTYQQ1

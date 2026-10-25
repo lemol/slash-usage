@@ -40,7 +40,7 @@ Considered and not filed: read-twice hazard (helpers re-read stores after Usage 
 
 Next: none. No open tasks (`todo list`: none), nothing running, nothing pending. Milestones 3/4 have no specs (docs/specs/ holds milestone-1/2 only) and empty TODO headers, so there is no ready work to propose; stopping the loop with a person needed to define milestone 3.
 
-### @nzila at 2026-10-04 15:49:51 +00:00
+### @agent at 2026-10-04 15:49:51 +00:00
 
 Done: Review finding fixed: openCodeLoggedIn no longer counts anthropic/openai entries. It now mirrors src/sources/opencode.ts discovery exactly: OPENCODE_GO_API_KEY, or an `opencode-go` / zen `opencode` entry with type "api" and non-empty key, read from OPENCODE_AUTH_CONTENT (parsed) or auth.json. Inline comment explains why. Only test/live/usage.live.test.ts changed.
 
@@ -79,7 +79,3 @@ Other evidence:
 - Spec: milestone-2.md §7 line 295-296 ("where both are logged in") matches the skip behavior; no spec change needed.
 - Read-twice hazard: helpers re-read stores after Usage discovery (sequential, not a snapshot); a login flipping mid-test could flip one gate. Millisecond window, single-test blast radius, assert direction still needs zero readings — noted, not a finding.
 - Reversal: no committed test pins the gating and no single-expect-over-supplied-literal assertion was added, so the scratch-reversal condition does not apply; the 17-run environment matrix above substitutes. tests=4 for that reason (same minor note as review#1): behavior verified, not pinned by a committed case, and the all-four login case unexercised. No new config/CLI/API surface; no new module (colocation N/A); git status clean; no files edited.
-
-Branch: nzila/01M43R9DH638N9CYQH166CBS0P
-
-nzila run 01M43R9DH638N9CYQH166CBS0P

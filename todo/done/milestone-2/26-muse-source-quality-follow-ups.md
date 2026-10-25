@@ -32,7 +32,7 @@ Filed 31 (Cursor source quality follow-ups): cursor.ts:28-32 still says "Draft d
 
 Next: 31 (ready, held by no live run, disjoint from 22). Free slots: 1/1.
 
-### @nzila at 2026-10-04 15:09:54 +00:00
+### @agent at 2026-10-04 15:09:54 +00:00
 
 Done: Review follow-up addressed (commit 1fcabaa):
 - src/sources/README.md: added `opencode` to line 3 source list; added `OpenCode source` to line 12 and updated task range to `(tasks 04–06, 18–21)`.
@@ -63,7 +63,7 @@ Verification:
 Review: approved (5/5)
 # Review: slash-usage:26 (Muse source quality follow-ups) — Approved
 
-Diff reviewed: `e2366dc..e699837` (whole branch). Implementer commits: `f07c250` (items 1–4 for muse) + `e699837` (review#1 follow-up: opencode in headers). Note: branch also contains nzila system commit `0b6bf3d` (`nzila: close slash-usage:n17`, author nzila@localhost, adds only `todo/done/30-*.md`) — not the implementer's change. Implementer diff is exactly `src/sources/README.md` + `src/sources/muse.ts`, 8+/8-, comment/README/visibility only, no behavior change.
+Diff reviewed: `e2366dc..e699837` (whole branch). Implementer commits: `f07c250` (items 1–4 for muse) + `e699837` (review#1 follow-up: opencode in headers). Note: branch also contains a system commit `0b6bf3d` (closing slash-usage:n17, adds only `todo/done/30-*.md`) — not the implementer's change. Implementer diff is exactly `src/sources/README.md` + `src/sources/muse.ts`, 8+/8-, comment/README/visibility only, no behavior change.
 
 Review#1's finding (opencode missing from headers) is FIXED by `e699837`. No new findings.
 
@@ -109,6 +109,3 @@ Task has no Tests section. "Done when": (a) all four fixed — pinned by the gre
 
 Citations that do not open (the verdict stands; a finding may still be right):
 - `usage/passive.ts:58` path does not exist
-Branch: nzila/01M43PY2Q4TGNBG1F5KSKH5ZW2
-
-nzila run 01M43PY2Q4TGNBG1F5KSKH5ZW2

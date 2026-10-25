@@ -33,9 +33,9 @@ One defect filed as task 32: test/live/usage.live.test.ts:86-89 asserts every ne
 
 Next: 32 (ready, no deps; nothing else running or pending; the single-task set is trivially disjoint). Free slots: 1/2 left free, loop running.
 
-### @nzila at 2026-10-04 15:21:31 +00:00
+### @agent at 2026-10-04 15:21:31 +00:00
 
-Done: slash-usage:22 usage wiring for the new sources is implemented and committed as b740313 on nzila/01M43PY2HD64TZ8DGV2M30947A.
+Done: slash-usage:22 usage wiring for the new sources is implemented and committed as b740313.
 
 What was built (src/usage/Usage.ts, per spec milestone-2 §4, following the claude-code/codex/pi pattern):
 - Layer R extended with Muse, MuseKeychain, CursorKeychain and HttpClient.HttpClient; captured in Providers (muse) and ambient/withAmbient/LiveEnv; Usage.live provides Muse.layer, MuseKeychain.layer and CursorKeychain.layer. firstSuccess, cache, lock and back-off reused unchanged.
@@ -56,7 +56,7 @@ Verification (each run separately, every failure reported before fixing):
 - `bun run typecheck` → exit 0 (after fixing a type-only HttpClient import and a Command-union access in the fake guard).
 - `bun run lint` → clean across 84 files (after biome --write on the three touched files).
 - Value searches run: `rg` for toHaveLength pins and the claude-code/codex/pi diagnosis list, extraMuse|extraCursor|extraAntigravity|extraOpencode across src and test, and Usage.layer/Usage.live constructors. No other pins found.
-- Did not run `bun run check` / `check:all` (the check stage owns the full gate). No nzila output corpus sampled: nothing written here parses gate or agent logs. No node_modules link created (no effect instrumentation; worktree node_modules is pre-existing, real dirs, git-ignored).
+- Did not run `bun run check` / `check:all` (the check stage owns the full gate). No run output corpus sampled: nothing written here parses gate or agent logs. No node_modules link created (no effect instrumentation; worktree node_modules is pre-existing, real dirs, git-ignored).
 
 Review-note weighing: prior stuck note verified against the tree (wiring absent, fallback/merge already present) and its typecheck diagnosis matched the missing layer requirements, fixed as the answer directed. One answer fragment, "recast off pi_luna_l", matches nothing in the tree (`rg 'pi_luna_l|luna'` over src, test, docs, todo found nothing), so it was not actionable; everything else in the answer was followed. Nothing pushed back on technically.
 
@@ -226,8 +226,3 @@ Measured the cost of diagnosing all 7 sources simultaneously via `service.source
 #### Documentation Quality Note
 - In `src/usage/Usage.ts:162-170`, the JSDoc for `Usage.layer` was properly updated to list `Anthropic`, `OpenAI`, `Muse`, `Keychain`, `MuseKeychain`, `CursorKeychain`, `FileSystem`, `Path`, `ChildProcessSpawner`, and `HttpClient`.
 - In `src/usage/README.md:7-9`, the summary sentence was left stating: `needs Cache, the Anthropic/OpenAI providers, Keychain, and Effect's FileSystem, Path and ChildProcessSpawner`. A future documentation cleanup can update `src/usage/README.md` to reflect the complete list of providers and keychains.
-
-
-Branch: nzila/01M43PY2HD64TZ8DGV2M30947A
-
-nzila run 01M43PY2HD64TZ8DGV2M30947A

@@ -13,12 +13,8 @@ The run is blocked and needs an answer."
 Choices: resume, goto:workspace, goto:do, goto:check, goto:land, goto:resolve, goto:resolve-check, goto:catch-up, goto:review, goto:review-fix, abandon
 Authority: resume, goto:*
 
-nzila run 01M45930E4QNAKY57B76DHQQCS
-
 ## Comments
 
-### @nzila at 2026-10-05 05:39:06 +00:00
+### @agent at 2026-10-05 05:39:06 +00:00
 
 Done.
-
-nzila run 01M45930E4QNAKY57B76DHQQCS

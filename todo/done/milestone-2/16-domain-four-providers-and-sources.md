@@ -21,9 +21,9 @@ New providers and sources round-trip through JSON, and merge tests cover a pi lo
 
 ## Comments
 
-### @nzila at 2026-10-04 05:36:25 +00:00
+### @agent at 2026-10-04 05:36:25 +00:00
 
-Done: Domain: four providers and sources — implemented test-first, committed as f199a52 on nzila/01M42P436HQZZZ12CWKH4N6STG.
+Done: Domain: four providers and sources — implemented test-first, committed as f199a52.
 
 Built:
 - `src/domain/Account.ts`: `Provider` gains `opencode`, `google-antigravity`, `cursor`, `muse`; `Source` gains `muse{configDir}`, `cursor{userDir}`, `antigravity{geminiDir}`, `opencode{dataDir}` (location fields per spec §3 table); `sourceKey` extended for all four. `mergeAccounts` itself is generic and needed no change — new tags merge via the extended keys.
@@ -42,7 +42,7 @@ Verification (focused only, full gate left to the check stage):
 - `bun run lint` → clean (two self-inflicted findings — import sort, formatting — reported then fixed via `biome check --write` on the two touched test files).
 - `bun run typecheck` (`tsc -p tsconfig.json`) → clean.
 - Value search for pinned lists: grep for `"anthropic", "openai"`, `cursor:x`-style pins, and `_tag` switches across `src/` and `test/` found only the one `AccountId` pin above plus task-22-owned `diagnoseAll`/`readLive` wiring (diagnoses-length-3 assertions in Usage.test.ts), which this step deliberately leaves for task 22. No full `bun run check` run, per brief.
-- No nzila gate-output parsing in this step, so no corpus sampling applied. No effect instrumentation was needed (domain imports only `effect`, untouched); no `node_modules` link created, worktree has no leftover probe files, `git status` clean apart from the commit.
+- No gate-output parsing in this step, so no corpus sampling applied. No effect instrumentation was needed (domain imports only `effect`, untouched); no `node_modules` link created, worktree has no leftover probe files, `git status` clean apart from the commit.
 
 Review: approved (5/5)
 review#1 of f199a52 (Domain: four providers and sources): approved. The diff is exactly the task: 6 providers / 7 sources in the pure model, all switches extended, JSON round-trips and the pi+OpenCode merge pinned by tests. No finding requires a change.
@@ -78,7 +78,3 @@ Non-findings (pre-existing, other tasks' -- noted, not charged):
 - Usage.test.ts diagnoses-length-3 assertions are task 22's wiring (disclosed).
 - New Source tags are produced only by tests/type-level today; producers arrive in tasks 17-22 -- expected spec sequencing, not dead code.
 - No scale cost added (pure literals + switch cases; no I/O or new loops): nothing to measure beyond the 315ms focused suite. No secrets in the diff (only /home/me paths). Tests colocated (no new modules).
-
-Branch: nzila/01M42P436HQZZZ12CWKH4N6STG
-
-nzila run 01M42P436HQZZZ12CWKH4N6STG

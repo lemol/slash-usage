@@ -26,9 +26,9 @@ Codex isn't installed on the person's work machine. Write the tests first agains
 
 ## Comments
 
-### @nzila at 2026-10-03 15:15:33 +00:00
+### @agent at 2026-10-03 15:15:33 +00:00
 
-Done: # nzila do#2: Codex source (task 05) review findings resolved
+Done: # do#2: Codex source (task 05) review findings resolved
 
 Addressed all findings from review#1 using test-driven development (RED -> GREEN). Pushed back on 0 notes; all review findings held.
 
@@ -123,7 +123,7 @@ Notifications skipped by id-match (`readMessage(expectedId)`, `codex.ts:169-200`
 
 - `@lemol 2026-10-03 14:00:39` plan (discovery, CLI+retry, endpoint, files, fall-through) — all done at the locations above; do#1's report mentions all five. None missing.
 
-#### Predicate class sweep (scratch script vs real code, /tmp/nzila-review3-class/check.ts)
+#### Predicate class sweep (scratch script vs real code, /tmp/review3-class/check.ts)
 
 CLI (11 inputs): negative/zero-dur/numeric-primary/string-resetsAt → `shape-changed`; over-limit 125→1; 0%→0; null-primary+valid-secondary→1 week window; null result ×2 / string `byId.codex` / null windows → empty→retry→`shape-changed`; empty-`byId.codex`+full-`rateLimits` → empty (accepted `??` reading). Files (8 inputs): garbage timestamp line skipped, older wins (no defect — `makeUnsafe` is inside the per-line try/catch); all-garbage→`no-credential`; null windows→`unsupported-plan`; 0%→0; negative→`shape-changed`; `Codex` uppercase skipped; missing ts skipped; `payload.timestamp` fallback works. Deliberately not tried: NaN/Infinity (inexpressible in JSON; `Schema.Finite` rejects by construction), non-UTF8 paths (filesystem layer owns), live non-null `additional_rate_limits` (live is null — open question).
 
@@ -146,10 +146,6 @@ CLI (11 inputs): negative/zero-dur/numeric-primary/string-resetsAt → `shape-ch
 - CLI both-null windows → empty→retry→`shape-changed`; files both-null → `unsupported-plan`. Defensible (transient vs recorded) but asymmetric; acceptable.
 - All-garbage timestamps → `no-credential` rather than `shape-changed` (near-unreachable label edge).
 - `payload.timestamp` fallback works but is untested; no overall CLI deadline (per-take 5s only) — fine against observed 2-notification exchanges.
-
-Branch: nzila/01M410MFNZ4K2KQJ79F33S1GDH
-
-nzila run 01M410MFNZ4K2KQJ79F33S1GDH
 
 ### @lemol at 2026-10-03 14:00:39 +00:00
 

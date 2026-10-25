@@ -21,9 +21,9 @@ A logged-in Cursor account reads its monthly pools with the cycle-end reset, and
 
 ## Comments
 
-### @nzila at 2026-10-04 06:15:58 +00:00
+### @agent at 2026-10-04 06:15:58 +00:00
 
-Done: Cursor review findings addressed on nzila/01M42Q4FRYJJFSY6P65NR0TCTM (commit a8ed039), test-first, 3 files changed (+60/-6).
+Done: Cursor review findings addressed (commit a8ed039), test-first, 3 files changed (+60/-6).
 
 Finding 1 (correctness, held — no pushback): `readEditorCredential` decoded the sqlite output only as a JSON string, so raw (unquoted) JWTs as observed on the live store skipped the editor leg. Fix in `src/sources/cursor.ts`: try the JSON-string decode, fall back to the raw trimmed output before `decodeCursorToken` (safe: it only accepts JWT-with-`sub`; it trims internally). New test "accepts a raw unquoted JWT editor value" RED-confirmed (`(fail) Cursor discovery > accepts a raw unquoted JWT editor value`) before the fix, GREEN after. Existing malformed-leg skip test unchanged and still passing.
 
@@ -80,7 +80,3 @@ All three findings from review#1 are resolved with high fidelity: Finding 1 (raw
 - Cost at scale: `sqlite3` missing file exits 1 in 0.006s; `security` missing item exits 44 in 0.035s; focused test suite runs 20 tests in 0.193s.
 - Predicate class checks: decoded output tested across quoted JWT, raw JWT, CRLF raw JWT, whitespace, JSON non-string, JSON object, garbage strings, and missing `sub`; all yield expected values or absence without exception.
 - Stale text search: `git grep -n "and pi source are implemented (tasks 04–06)"` returned 0 hits across repository; proven by matching `841f582^:src/sources/README.md:12` on parent commit.
-
-Branch: nzila/01M42Q4FRYJJFSY6P65NR0TCTM
-
-nzila run 01M42Q4FRYJJFSY6P65NR0TCTM
