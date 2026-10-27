@@ -39,7 +39,7 @@ and ask the user how to run it; do not edit the list's files directly.
   a following call, around every `if`, loop, `switch` and `try`, and before
   `return`. An `if` whose body spans
   lines takes braces; a one-line `if (x) return y` does not. oxlint enforces
-  this (`.oxlintrc.json`, local rules in `lint/style.js`) and oxfmt formats
+  this (`.oxlintrc.json`, local rules in `lint/style.js`) and `bun fmt` formats
   (`.oxfmtrc.json`); `bun run fix` applies both.
 - **Two gates.** `bun run check` every round; `bun run check:all` adds suites
   that start processes or lock across processes. Live tests run only with
