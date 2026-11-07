@@ -33,6 +33,9 @@ field replaced with placeholders.
   and monthly percent windows; the shape carries no token, email or id.
 - `opencode-auth.json`: scrubbed OpenCode auth store sample (task 15 spike),
   with one oauth entry and five api-key entries, every secret replaced.
+- `opencode-credential.json`: `sqlite3 -json` output for the active rows of
+  the OpenCode v2 `credential` table in `opencode.db` (task 42, OpenCode
+  v2.2.6), with one `opencode-go` login and its key replaced.
 
 All tests run against fake HTTP, Keychain, process, and file system layers; no test
 touches live credentials or network endpoints.

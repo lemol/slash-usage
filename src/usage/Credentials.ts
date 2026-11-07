@@ -261,6 +261,18 @@ const getFileStat = (
     Effect.orElseSucceed(() => Option.none()),
   )
 
+// OpenCode v1 keeps logins in `auth.json`, v2 in `opencode.db` (WAL mode).
+const openCodeStoreFiles = (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  dataDir: string,
+): Effect.Effect<ReadonlyArray<FileTracker>> =>
+  Effect.forEach(["auth.json", "opencode.db", "opencode.db-wal"], (name) =>
+    getFileStat(fs, path.join(dataDir, name)).pipe(
+      Effect.map((stat) => ({ path: path.join(dataDir, name), stat })),
+    ),
+  )
+
 const sameStat = (a: Option.Option<FileStatInfo>, b: Option.Option<FileStatInfo>): boolean => {
   if (Option.isNone(a) && Option.isNone(b)) return true
 
@@ -871,8 +883,7 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
         }
       }
 
-      const authPath = path.join(source.dataDir, "auth.json")
-      const authStat = yield* getFileStat(fs, authPath)
+      const storeFiles = yield* openCodeStoreFiles(fs, path, source.dataDir)
       const currentEnv = yield* readOpencodeEnv
       const outcome = yield* Effect.result(
         discoverOpenCode(dataDir === undefined ? undefined : { dataDir }),
@@ -888,7 +899,7 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
         cache.set(key, {
           source,
           diagnosis,
-          files: [{ path: authPath, stat: authStat }],
+          files: storeFiles,
           opencodeEnv: currentEnv,
         })
 
@@ -937,7 +948,7 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
         source,
         diagnosis,
         credential: discovery,
-        files: [{ path: authPath, stat: authStat }],
+        files: storeFiles,
         opencodeEnv: currentEnv,
       })
 
@@ -1442,8 +1453,7 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
 
               if (discovery === undefined) {
                 const path = yield* Path.Path
-                const authPath = path.join(source.dataDir, "auth.json")
-                const authStat = yield* getFileStat(fs, authPath)
+                const storeFiles = yield* openCodeStoreFiles(fs, path, source.dataDir)
                 const env = yield* readOpencodeEnv
                 const outcome = yield* Effect.result(discoverOpenCode({ dataDir: source.dataDir }))
 
@@ -1456,7 +1466,7 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
                       failures: [outcome.failure],
                       unsupported: [],
                     },
-                    files: [{ path: authPath, stat: authStat }],
+                    files: storeFiles,
                     opencodeEnv: env,
                   })
 
@@ -1474,7 +1484,7 @@ export const makeCredentials = (options?: { readonly ttl?: Duration.Input }): Cr
                     unsupported: [],
                   },
                   credential: discovery,
-                  files: [{ path: authPath, stat: authStat }],
+                  files: storeFiles,
                   opencodeEnv: env,
                 })
               }

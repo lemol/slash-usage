@@ -11,6 +11,7 @@ import {
   Schema,
 } from "effect"
 import type { HttpClient } from "effect/http"
+import type { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 import { mergeAccounts } from "../domain/index.ts"
 import { Anthropic } from "./anthropic.ts"
@@ -18,17 +19,19 @@ import { OpenAI } from "./openai.ts"
 import {
   discoverOpenCode,
   OpenCodeAuthStore,
+  OpenCodeCredentialRows,
   OpenCodeGoUsage,
   readOpenCode,
   readOpenCodeAnthropic,
   readOpenCodeOpenAI,
 } from "./opencode.ts"
 import { discoverPi } from "./pi.ts"
-import { type FakeResponse, fakeFiles, fakeHttp } from "./testing.ts"
+import { type FakeResponse, fakeFiles, fakeHttp, fakeSecurity } from "./testing.ts"
 import max from "./testing/claude-max.json"
 import profile from "./testing/claude-profile.json"
 import openaiUsage from "./testing/openai-usage.json"
 import store from "./testing/opencode-auth.json"
+import credentialRows from "./testing/opencode-credential.json"
 import usage from "./testing/opencode-go-usage.json"
 import piStored from "./testing/pi-auth.json"
 
@@ -84,14 +87,21 @@ const run = <A, E>(
   body: Effect.Effect<
     A,
     E,
-    Anthropic | OpenAI | HttpClient.HttpClient | FileSystem.FileSystem | Path.Path
+    | Anthropic
+    | OpenAI
+    | HttpClient.HttpClient
+    | FileSystem.FileSystem
+    | Path.Path
+    | ChildProcessSpawner.ChildProcessSpawner
   >,
   options: {
     readonly responses?: ReadonlyArray<FakeResponse>
     readonly files?: ReturnType<typeof fakeFiles>
     readonly env?: Record<string, string>
+    readonly sqlite?: ReturnType<typeof fakeSecurity>
   } = {},
 ) => {
+  const sqlite = options.sqlite ?? fakeSecurity("", 1)
   const http = fakeHttp(options.responses ?? [{ body: usage }])
   const files = options.files ?? fakeFiles({ [authPath]: JSON.stringify(store) })
   const result = Effect.gen(function* () {
@@ -103,6 +113,7 @@ const run = <A, E>(
     Effect.provide(OpenAI.layer.pipe(Layer.provide(http.layer))),
     Effect.provide(http.layer),
     Effect.provide(files.layer),
+    Effect.provide(sqlite.layer),
     Effect.provide(Path.layer),
     Effect.provide(
       ConfigProvider.layer(ConfigProvider.fromUnknown(options.env ?? { HOME: "/home/fake" })),
@@ -111,7 +122,7 @@ const run = <A, E>(
     Effect.runPromise,
   )
 
-  return { result, requests: http.requests, files }
+  return { result, requests: http.requests, files, sqlite }
 }
 
 describe("OpenCode discovery", () => {
@@ -195,6 +206,77 @@ describe("OpenCode discovery", () => {
     const none = await run(Effect.result(discoverOpenCode()), { files: fakeFiles({}) }).result
 
     expect(none).toMatchObject({ _tag: "Failure", failure: { reason: "no-credential" } })
+  })
+
+  test("without auth.json, the Go key comes from the v2 credential table", async () => {
+    const sqlite = fakeSecurity(JSON.stringify(credentialRows))
+    const discovery = await run(discoverOpenCode(), { files: fakeFiles({}), sqlite }).result
+
+    expect(Schema.decodeUnknownSync(OpenCodeCredentialRows)(credentialRows)).toHaveLength(1)
+    expect(discovery.go && Redacted.value(discovery.go)).toBe("REDACTED")
+    expect(discovery.unsupported).toEqual([])
+    expect(JSON.stringify(discovery)).not.toContain("REDACTED")
+    expect(sqlite.commands).toHaveLength(1)
+    expect(sqlite.commands[0]).toMatchObject({
+      command: "sqlite3",
+      args: [
+        "-json",
+        `file:${dataDir}/opencode.db?mode=ro`,
+        expect.stringContaining("FROM credential WHERE active = 1"),
+      ],
+    })
+    expect(sqlite.released.count).toBe(1)
+  })
+
+  test("the credential table prefers the newest opencode-go row and names other integrations", async () => {
+    const rows = [
+      { integration_id: "anthropic", value: '{"type":"oauth","access":"LEAK-ME"}' },
+      { integration_id: "opencode", value: '{"type":"key","key":"zen-key"}' },
+      { integration_id: "opencode-go", value: '{"type":"key","key":"new-go"}' },
+      { integration_id: "opencode-go", value: '{"type":"key","key":"old-go"}' },
+    ]
+
+    const discovery = await run(discoverOpenCode(), {
+      files: fakeFiles({}),
+      sqlite: fakeSecurity(JSON.stringify(rows)),
+    }).result
+
+    expect(discovery.go && Redacted.value(discovery.go)).toBe("new-go")
+    expect(discovery.anthropic).toBeUndefined()
+    expect(discovery.unsupported).toEqual(["anthropic"])
+    expect(JSON.stringify(discovery)).not.toContain("LEAK-ME")
+  })
+
+  test("auth.json wins over the credential table, which is not queried", async () => {
+    const sqlite = fakeSecurity(JSON.stringify(credentialRows))
+    const discovery = await run(discoverOpenCode(), {
+      files: fakeFiles({
+        [authPath]: JSON.stringify({ "opencode-go": { type: "api", key: "v1" } }),
+      }),
+      sqlite,
+    }).result
+
+    expect(discovery.go && Redacted.value(discovery.go)).toBe("v1")
+    expect(sqlite.commands).toEqual([])
+  })
+
+  test.each([
+    ["no database", fakeSecurity("", 1)],
+    ["no rows", fakeSecurity("")],
+    ["unreadable output", fakeSecurity("not json")],
+  ] as const)("a credential table with %s is no-credential", async (_, sqlite) => {
+    const result = await run(Effect.result(discoverOpenCode()), {
+      files: fakeFiles({}),
+      sqlite,
+    }).result
+
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: {
+        reason: "no-credential",
+        detail: "OpenCode has no login in auth.json or opencode.db",
+      },
+    })
   })
 
   test("an unreadable store is unreachable and a broken store does not leak the secret", async () => {

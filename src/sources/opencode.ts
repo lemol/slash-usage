@@ -10,8 +10,10 @@ import {
   Redacted,
   Schema,
   SchemaIssue,
+  Stream,
 } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import {
   makeAccountId,
   ReadError,
@@ -111,9 +113,81 @@ const OpenCodeOpenAIOAuthEntry = Schema.Struct({
   }),
 })
 
+// `api` in the v1 `auth.json`, `key` in the v2 `credential` table.
 const OpenCodeGoApiKeyEntry = Schema.Struct({
-  type: Schema.Literal("api"),
+  type: Schema.Literals(["api", "key"]),
   key: Schema.NonEmptyString,
+})
+
+/**
+ * One active row of the OpenCode v2 `credential` table in
+ * `<dataDir>/opencode.db`, as `sqlite3 -json` prints it. `value` is the
+ * login's JSON; a Go login is `{"type":"key","key":…}`. The scrubbed sample
+ * lives in `./testing/opencode-credential.json`.
+ */
+export const OpenCodeCredentialRows = Schema.Array(
+  Schema.Struct({
+    integration_id: Schema.String,
+    value: Schema.String,
+  }),
+)
+
+const credentialQuery =
+  "SELECT integration_id, value FROM credential WHERE active = 1 AND integration_id IS NOT NULL ORDER BY time_updated DESC;"
+
+const goIntegrations = new Set(["opencode", "opencode-go"])
+
+const decodeCredentialRows = Schema.decodeUnknownOption(
+  Schema.fromJsonString(OpenCodeCredentialRows),
+)
+
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
+
+/**
+ * Reads OpenCode v2 logins from `opencode.db` through a read-only `sqlite3`
+ * subprocess. Only Go keys are kept as store entries: other integrations'
+ * v2 value shapes are unrecorded, so they are only named. No database, no
+ * `sqlite3` or unreadable output is `None`.
+ */
+const readCredentialTable = Effect.fnUntraced(function* (dataDir: string) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const uri = `file:${dataDir.replace(/[%?#]/g, encodeURIComponent)}/opencode.db?mode=ro`
+
+  const output = yield* Effect.gen(function* () {
+    const handle = yield* spawner.spawn(
+      ChildProcess.make("sqlite3", ["-json", uri, credentialQuery], { stderr: "ignore" }),
+    )
+
+    const text = yield* Stream.mkString(Stream.decodeText(handle.stdout))
+    const exit = yield* handle.exitCode
+
+    return exit === 0 ? Option.some(text.trim()) : Option.none<string>()
+  }).pipe(
+    Effect.scoped,
+    Effect.timeout("5 seconds"),
+    Effect.orElseSucceed(() => Option.none<string>()),
+  )
+
+  if (Option.isNone(output)) return Option.none()
+
+  const rows = output.value === "" ? Option.some([]) : decodeCredentialRows(output.value)
+
+  if (Option.isNone(rows)) return Option.none()
+
+  const store: Record<string, unknown> = {}
+  const others: string[] = []
+
+  for (const row of rows.value) {
+    if (goIntegrations.has(row.integration_id)) {
+      if (!(row.integration_id in store)) {
+        store[row.integration_id] = Option.getOrNull(decodeJson(row.value))
+      }
+    } else if (!others.includes(row.integration_id)) {
+      others.push(row.integration_id)
+    }
+  }
+
+  return Option.some({ store, others })
 })
 
 const OpenCodeStore = Schema.Record(Schema.String, Schema.Unknown)
@@ -228,6 +302,7 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
   const authPath = path.join(dataDir, "auth.json")
   let raw: string
   let authAbsent = false
+  let tableOthers: ReadonlyArray<string> = []
 
   if (Option.isSome(authContent)) {
     raw = authContent.value
@@ -239,8 +314,17 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
       const error = readResult.failure
 
       if (error.reason._tag === "NotFound") {
-        authAbsent = true
-        raw = "{}"
+        // OpenCode v2 keeps its logins in `opencode.db` instead.
+        const table = yield* readCredentialTable(dataDir)
+
+        if (Option.isSome(table)) {
+          raw = JSON.stringify(table.value.store)
+          tableOthers = table.value.others
+          authAbsent = Object.keys(table.value.store).length === 0 && tableOthers.length === 0
+        } else {
+          authAbsent = true
+          raw = "{}"
+        }
       } else if (Option.isSome(envGoKey)) {
         return goOnly(Redacted.make(envGoKey.value))
       } else {
@@ -286,10 +370,13 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
     }
   }
 
-  if ((authAbsent || Object.keys(store).length === 0) && go === undefined) {
+  if (
+    (authAbsent || (Object.keys(store).length === 0 && tableOthers.length === 0)) &&
+    go === undefined
+  ) {
     return yield* new ReadError({
       reason: "no-credential",
-      detail: "OpenCode auth.json is absent",
+      detail: "OpenCode has no login in auth.json or opencode.db",
     })
   }
 
@@ -347,9 +434,10 @@ export const discoverOpenCode = Effect.fnUntraced(function* (options?: OpenCodeO
   }
 
   const handledKeys = new Set(["opencode", "opencode-go", "anthropic", "openai"])
-  const unsupported = Object.keys(store).filter(
-    (key) => !handledKeys.has(key) && store[key] != null,
-  )
+  const unsupported = [
+    ...Object.keys(store).filter((key) => !handledKeys.has(key) && store[key] != null),
+    ...tableOthers,
+  ]
 
   return {
     source,

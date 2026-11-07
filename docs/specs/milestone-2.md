@@ -258,7 +258,10 @@ logins as a source. One `opencode` source discovers both.
 
 - **Go discovery:** `OPENCODE_GO_API_KEY` first, then `<dataDir>/auth.json`
   (`$XDG_DATA_HOME/opencode`, else `~/.local/share/opencode`;
-  `OPENCODE_AUTH_CONTENT` replaces the store content, §0.4).
+  `OPENCODE_AUTH_CONTENT` replaces the store content, §0.4). OpenCode v2
+  writes no `auth.json`; when it is absent, the active rows of the
+  `credential` table in `<dataDir>/opencode.db` are the store, read through
+  a read-only `sqlite3` subprocess (task 42).
 - **Go endpoint:** `GET https://opencode.ai/zen/go/v1/usage` with the Bearer
   key. The response carries only the three percent windows
   (rolling/weekly/monthly with `status`, `percent`, `resetsAt`); percent
