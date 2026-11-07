@@ -11,6 +11,7 @@ import {
   resolveAntigravity,
 } from "./antigravity.ts"
 import { fakeFiles, fakeHttp, fakeSecurity } from "./testing.ts"
+import usage152 from "./testing/antigravity-usage-1.5.2.json"
 import usage from "./testing/antigravity-usage.json"
 
 const start = "2026-10-04T02:00:00Z"
@@ -76,6 +77,17 @@ describe("Antigravity discovery", () => {
 
     expect(res).toMatchObject({ _tag: "Failure", failure: { reason: "no-credential" } })
   })
+  test("an installed agy without a login file falls back to the gemini directory", async () => {
+    const files = fakeFiles({ "/home/fake/.gemini/antigravity-cli/settings.json": "{}" })
+    const discovery = await run(discoverAntigravity(), { files })
+
+    expect(discovery.sub).toBeUndefined()
+    expect(discovery.fallbackToken).toBeUndefined()
+    expect(resolveAntigravity(discovery)).toEqual({
+      id: "google-antigravity:/home/fake/.gemini",
+      sources: [{ _tag: "antigravity", geminiDir: "/home/fake/.gemini" }],
+    })
+  })
 })
 
 describe("Antigravity CLI execution", () => {
@@ -101,6 +113,32 @@ describe("Antigravity CLI execution", () => {
       command: "agy",
       args: ["-p", "/usage", "--output-format", "json"],
     })
+  })
+})
+
+describe("Antigravity CLI without a login file (agy 1.5.2)", () => {
+  const files = fakeFiles({ "/home/fake/.gemini/antigravity-cli/settings.json": "{}" })
+
+  test("reads every enabled bucket and skips a disabled one", async () => {
+    const proc = fakeSecurity(JSON.stringify(usage152))
+    const snapshot = await run(readAntigravity(), { proc, files })
+
+    expect(snapshot.account.id).toBe("google-antigravity:/home/fake/.gemini")
+    expect(snapshot.via).toBe("cli")
+    expect(snapshot.windows.map((window) => [window.span, window.scope])).toEqual([
+      ["week", "Gemini Models"],
+      ["5h", "Gemini Models"],
+      ["week", "Claude and GPT models"],
+      ["week", "Gemini 4 Argon"],
+    ])
+    expect(snapshot.windows[2]?.usedRatio).toBe(1)
+    expect(snapshot.windows[3]?.usedRatio).toBeCloseTo(1 - 0.782751202583313, 5)
+  })
+  test("a failing CLI with no token to fall back on surfaces its failure", async () => {
+    const proc = fakeSecurity("authentication failed", 1)
+    const res = await run(Effect.result(readAntigravity()), { proc, files })
+
+    expect(res).toMatchObject({ _tag: "Failure", failure: { reason: "auth-expired" } })
   })
 })
 

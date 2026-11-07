@@ -37,6 +37,12 @@ import {
  * absent on untouched buckets, and the response carries no identity: identity
  * is the `sub` claim of the `id_token` in `antigravity-oauth-token` (§0.3).
  * An unauthenticated run answers `status: "ERROR"` with an `error` message.
+ *
+ * agy 1.5.2 (recorded 2026-11-06, `./testing/antigravity-usage-1.5.2.json`)
+ * writes neither credential file, so the account falls back to the gemini
+ * directory while `antigravity-cli` exists there. It marks a bucket that does
+ * not apply `disabled: true` with `remaining_fraction: 1`; that bucket is not
+ * a window.
  */
 const AntigravityUsageCounters = Schema.Struct({
   input_tokens: Schema.optionalKey(Schema.Number),
@@ -51,6 +57,7 @@ const AntigravityBucket = Schema.Struct({
   name: Schema.optionalKey(Schema.String),
   description: Schema.optionalKey(Schema.String),
   window: Schema.optionalKey(Schema.String),
+  disabled: Schema.optionalKey(Schema.Boolean),
   remaining_fraction: Schema.optionalKey(Schema.Number),
   reset_time: Schema.optionalKey(Schema.String),
 })
@@ -90,7 +97,7 @@ export interface AntigravityOptions {
 
 export interface AntigravityDiscovery {
   readonly source: Extract<Source, { readonly _tag: "antigravity" }>
-  readonly sub: string
+  readonly sub?: string
   readonly email?: string
   readonly fallbackToken?: Redacted.Redacted<string>
 }
@@ -199,22 +206,28 @@ export const discoverAntigravity = Effect.fnUntraced(function* (options?: Antigr
   }
 
   if (sub === undefined) {
-    return yield* new ReadError({
-      reason: "no-credential",
-      detail: "Antigravity has no valid credential file",
-    })
+    const installed = yield* fs
+      .exists(path.join(geminiDir, "antigravity-cli"))
+      .pipe(Effect.orElseSucceed(() => false))
+
+    if (!installed) {
+      return yield* new ReadError({
+        reason: "no-credential",
+        detail: "Antigravity has no valid credential file",
+      })
+    }
   }
 
   return {
     source,
-    sub,
+    ...(sub !== undefined && { sub }),
     ...(email !== undefined && { email }),
     ...(fallbackToken !== undefined && { fallbackToken }),
   } satisfies AntigravityDiscovery
 })
 
 export const resolveAntigravity = (discovery: AntigravityDiscovery): Account => ({
-  id: makeAccountId("google-antigravity", discovery.sub),
+  id: makeAccountId("google-antigravity", discovery.sub ?? discovery.source.geminiDir),
   ...(discovery.email !== undefined && { name: discovery.email }),
   sources: [discovery.source],
 })
@@ -298,7 +311,7 @@ export const readAntigravityCli = Effect.fnUntraced(
 
     for (const group of groups) {
       for (const bucket of group.buckets ?? []) {
-        if (bucket.remaining_fraction !== undefined) {
+        if (bucket.disabled !== true && bucket.remaining_fraction !== undefined) {
           const reset = Option.getOrUndefined(resetInstant(bucket.reset_time))
           const scope = group.name ?? bucket.id
 

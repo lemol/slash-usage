@@ -121,6 +121,12 @@ export const fakeFiles = (files: Record<string, string>, unreadable = false) => 
 
         return Effect.succeed(raw)
       }),
+    exists: (path) =>
+      Effect.sync(() => {
+        const prefix = path.endsWith("/") ? path : `${path}/`
+
+        return Object.keys(files).some((file) => file === path || file.startsWith(prefix))
+      }),
     readDirectory: (dir, options) =>
       Effect.suspend(() => {
         if (unreadable) {

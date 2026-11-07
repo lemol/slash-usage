@@ -28,6 +28,10 @@ field replaced with placeholders.
   `agy -p "/usage" --output-format json` (task 14 spike), with two model
   groups, weekly and 5h buckets, zero turns and zero token counters; the
   shape carries no token, email or id.
+- `antigravity-usage-1.5.2.json`: recorded response from the same command on
+  agy 1.5.2 (2026-11-06), with a third group, bucket descriptions, and a
+  `disabled` 5h bucket that still reports `remaining_fraction: 1`; the shape
+  carries no token, email or id.
 - `opencode-go-usage.json`: recorded response from
   `GET opencode.ai/zen/go/v1/usage` (task 15 spike), with rolling, weekly
   and monthly percent windows; the shape carries no token, email or id.
