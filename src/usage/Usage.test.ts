@@ -1128,7 +1128,8 @@ describe("live wiring", () => {
       const spawner = ChildProcessSpawner.make((command) => {
         if (command._tag === "StandardCommand" && command.command === "/usr/bin/security") {
           const serviceIndex = command.args.indexOf("-s")
-          const service = serviceIndex >= 0 ? (command.args[serviceIndex + 1] ?? "") : ""
+          const named = serviceIndex >= 0 ? command.args[serviceIndex + 1] : undefined
+          const service = typeof named === "string" ? named : ""
           const writeToken = command.args.includes("-w")
 
           securityCalls.push({ service, writeToken })
@@ -1143,6 +1144,10 @@ describe("live wiring", () => {
               ChildProcessSpawner.makeHandle({
                 pid: ChildProcessSpawner.ProcessId(1),
                 exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+                exitStatus: Effect.succeed({
+                  _tag: "Exited",
+                  code: ChildProcessSpawner.ExitCode(0),
+                }),
                 isRunning: Effect.succeed(false),
                 kill: () => Effect.void,
                 stdin: Sink.drain,
@@ -1160,6 +1165,10 @@ describe("live wiring", () => {
             ChildProcessSpawner.makeHandle({
               pid: ChildProcessSpawner.ProcessId(1),
               exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(44)),
+              exitStatus: Effect.succeed({
+                _tag: "Exited",
+                code: ChildProcessSpawner.ExitCode(44),
+              }),
               isRunning: Effect.succeed(false),
               kill: () => Effect.void,
               stdin: Sink.drain,
@@ -1177,6 +1186,7 @@ describe("live wiring", () => {
           ChildProcessSpawner.makeHandle({
             pid: ChildProcessSpawner.ProcessId(1),
             exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(1)),
+            exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(1) }),
             isRunning: Effect.succeed(false),
             kill: () => Effect.void,
             stdin: Sink.drain,

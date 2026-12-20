@@ -12,7 +12,7 @@ logged in through both pi and its own harness is listed once.
 
 One Bun + Effect 4 package, `@lemol/slash-usage`, with subpath exports
 `./domain`, `./usage` and `./cli`. `effect` is an exact peer dependency at
-4.0.0. Lint,
+4.2.1. Lint,
 typecheck and tests run with `bun run check`; suites that start real
 processes or take locks across processes are the slow tier, `bun run
 check:all`. `test/boundaries.test.ts` enforces the module graph.

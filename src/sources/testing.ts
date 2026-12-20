@@ -180,11 +180,14 @@ export const fakeSecurity = (output: string, exit = 0, hang = false) => {
   const commands: ChildProcess.Command[] = []
   const released = { count: 0 }
   const stdout = Stream.fromIterable([new TextEncoder().encode(output)])
+  const exitCode = hang
+    ? Effect.flatMap(Effect.never, () => Effect.succeed(ChildProcessSpawner.ExitCode(0)))
+    : Effect.succeed(ChildProcessSpawner.ExitCode(exit))
+
   const handle = ChildProcessSpawner.makeHandle({
     pid: ChildProcessSpawner.ProcessId(100),
-    exitCode: hang
-      ? Effect.flatMap(Effect.never, () => Effect.succeed(ChildProcessSpawner.ExitCode(0)))
-      : Effect.succeed(ChildProcessSpawner.ExitCode(exit)),
+    exitCode,
+    exitStatus: Effect.map(exitCode, (code) => ({ _tag: "Exited" as const, code })),
     isRunning: Effect.succeed(false),
     kill: () => Effect.void,
     stdin: Sink.drain,
@@ -303,6 +306,10 @@ export const fakeAppServer = (options: FakeAppServerOptions = {}) => {
     const handle = ChildProcessSpawner.makeHandle({
       pid: ChildProcessSpawner.ProcessId(200),
       exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(options.exit ?? 0)),
+      exitStatus: Effect.succeed({
+        _tag: "Exited",
+        code: ChildProcessSpawner.ExitCode(options.exit ?? 0),
+      }),
       isRunning: Effect.succeed(false),
       kill: () => Effect.void,
       stdin: stdinSink,
